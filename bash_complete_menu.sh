@@ -66,199 +66,138 @@ function __parse_comp_input() {
     done
 }
 
-# TODO: refactor and test performance (but later I don't have time)
+# TODO: test cases agains '\''
+# TODO: test cases for ``
+# TODO: implement support $(( )) (( )) ${ cmd;} ${| cmd;} [[ ]]
 function __get_command_at_cursor() {
-    local cmdline="${1}"
-    local -i line_len=${#cmdline}
-    local -i cpos=${2:-line_len}
-    local -a group_char_stack=()
-    local -A cmd_stack=()
+    local -r cmdline="${1}"
+    local -i cpos=${2:-${#cmdline}}
+    local -a group_delim_stack=('&') cmd_offset=(0)
+    local -i offset_index=0 i=0
+    local open_delim close_delim
+	local c n l
+    local -A open_close_group_delim=(
+        ['$(']=')' ['${']='}' ['(']=')' ['<(']=')' ['`']='`'
+        ['"']='"' ["'"]="'" ['$']=' ' ["$'"]="'" ['$((']='))')
     command_at_cursor=""
     command_context='cmd'
-
-    # opening cmdline arguments ⮞ $(,(,$((,((,$,${,<(,${ ,`,",
-    # cmdline separators arguments ⮞ |,;,<,>,
-
-    local -i i=0
-    local -i stack_index=0
     for (( i=0; i<cpos; ++i ))
     do
-        local c="${cmdline:${i}:1}"
-        local n="${cmdline:$((i+1)):1}"
-        if [[ ( "${c}" == "'" || (${#group_char_stack[@]} -ne 0 && "${group_char_stack[-1]}" == "'") ) &&
-              ( ${#group_char_stack[@]} -eq 0 || "${group_char_stack[-1]}" != "$'" ) &&
-              ( ${#group_char_stack[@]} -eq 0 || "${group_char_stack[-1]}" != '"' ) ]]
-        then
-            if [[ ${#group_char_stack[@]} -eq 0 || "${group_char_stack[-1]}" != "'" ]]
-            then
-                (( ++stack_index ))
-                group_char_stack+=( "${c}" )
-                continue
-            fi
-
-            if [[ "${c}" != "'" ]]
-            then
-                cmd_stack[${stack_index}]+="${c}"
-                continue
-            else
-                cmd_stack[${stack_index}]+="${c}"
-                cmd_stack[stack_index-1]="${cmd_stack[${stack_index}]}${c}"
-                unset "cmd_stack[${stack_index}]"
-                stack_index=$(( stack_index - 1 ))
-                continue
-            fi
-        elif [[ "${c}" == '\' ]]
-        then
-            cmd_stack[${stack_index}]+="${c}"
-            (( i+1 < cpos )) && (( ++i )) && cmd_stack[${stack_index}]+="${n}"
-            continue
-        elif [[ "${c}" =~ [\|\;\&] ]]
-        then
-            # No open group chars means that this an entire new command
-            # just separated by a delimiter, this new command will be stored in the next stack's index
-            if (( ${#group_char_stack[@]} == 0 ))
-            then
-                cmd_stack[${stack_index}]+="${c}"
-                (( ++stack_index ))
-                continue
-            fi
-
-            if [[ "${c}" == "${group_char_stack[-1]}" ]]
-            then
-                cmd_stack[$((stack_index-1))]+="${c}"
-                continue
-            fi
-
-            if [[ "${group_char_stack[-1]}" != '"' ]]
-            then
-                cmd_stack[${stack_index}]+="${c}"
-                (( ++stack_index ))
-                continue
-            fi
-        elif [[ "${c}" == '$' ]]
-        then
-            if [[ "${n}" == '(' ]]
-            then
-                (( ++i ))
-                group_char_stack+=( '$(' )
-                (( ++stack_index ))
-                continue
-            elif [[ "${n}" == '{' ]]
-            then
-                (( ++i ))
-                group_char_stack+=( '${' )
-                (( ++stack_index ))
-                continue
-            elif [[ "${n}" == "'" ]]
-            then
-                (( ++i ))
-                group_char_stack+=( "$'" )
-                (( ++stack_index ))
-                continue
-            else
-                group_char_stack+=( '$' )
-                (( ++stack_index ))
-                #continue
-
-                for (( ++i; i<cpos; ++i ))
-                do
-                    [[ "${cmdline:${i}:1}" =~ [a-zA-Z_] ]] || break
-                    cmd_stack[${stack_index}]+="${cmdline:${i}:1}"
-                done
-
-                # There's no need for iteration this variable is at the end
-                (( i >= cpos )) && break
-
-                local -i prev_stack_index=${stack_index}
-                stack_index=$(( stack_index - 1 ))
-                local open_char='$'
-                cmd_stack[${stack_index}]+="${open_char}${cmd_stack[${prev_stack_index}]}"
-                unset 'group_char_stack[-1]'
-                unset "cmd_stack[${prev_stack_index}]"
-
-                # We must continue in the current position on next iteration
-                (( --i ))
-                continue
-            fi
-        elif [[ "${c}" == '<' && "${n}" == '(' ]]
-        then
-            (( ++i ))
-            group_char_stack+=( '<(' )
-            (( ++stack_index ))
-            continue;
-        elif [[ "${c}" == '`' && ( ${#group_char_stack[@]} == 0 || "${group_char_stack[-1]}" != '`' ) ]]
-        then
-            group_char_stack+=( '`' )
-            (( ++stack_index ))
-            continue
-        elif [[ "${c}" == '"' && ( ${#group_char_stack[@]} == 0 || "${group_char_stack[-1]}" != '"' ) ]]
-        then
-            group_char_stack+=( '"' )
-            (( ++stack_index ))
-            continue
-        elif [[ "${c}" == '(' && ( ${#group_char_stack[@]} == 0 || ( "${group_char_stack[-1]}" != ')' && "${group_char_stack[-1]}" != '"') ) ]]
-        then
-            group_char_stack+=( '(' )
-            (( ++stack_index ))
-            continue
-        elif [[ "${c}" =~ [\'\)\`\}\ \"] && ${#group_char_stack[@]} -gt 0 ]]
-        then
-            local -A open_close_group_char=( ['$(']=')' ['${']='}' ['(']=')' ['<(']=')' ['`']='`' ['"']='"' ['$']=' ' ["$'"]="'" )
-            local open_char="${group_char_stack[-1]}"
-            local close_char="${open_close_group_char[${open_char}]}"
-            if [[ "${c}" == "${close_char}" ]]
-            then
-                local -i prev_stack_index=${stack_index}
-                (( --stack_index ))
-                cmd_stack[${stack_index}]+="${open_char}${cmd_stack[${prev_stack_index}]}${close_char}"
-
-                unset 'group_char_stack[-1]'
-                unset "cmd_stack[${prev_stack_index}]"
-                continue
-            fi
-        fi
-
-        cmd_stack[${stack_index}]+="${c}"
-    done
-
-    #for key in "${!cmd_stack[@]}"
-    #do
-        #echo "${key} ⮞ ${cmd_stack[${key}]}"
-    #done
-
-    if (( ${#group_char_stack[@]} > 0 ))
-    then
-        case "${group_char_stack[-1]}" in
-            '${')  command_context='var_type1'      ;;
-            '$')   command_context='var_type2'      ;;
-            "'")   command_context='literal_string' ;;
-            '"')   command_context='regular_string' ;;
-            "$'")  command_context='ansi_c_string'  ;;
+        c="${cmdline:${i}:1}"
+        n="${cmdline:$((i+1)):1}"
+        case "${c}" in
+            '"'|")"|'}'|"'"|'`')
+                open_delim="${group_delim_stack[-1]}"
+                close_delim="${open_close_group_delim[${open_delim}]}"
+                if [[ "${c}" == "${close_delim}" || "${c}${n}" == "${close_delim}" ]]
+                then
+                    unset 'group_delim_stack[-1]'
+                    unset "cmd_offset[${offset_index}]"
+                    (( --offset_index ))
+                    case "${group_delim_stack[-1]}" in
+                        '${')  command_context='var_type1'      ;;
+                        '$')   command_context='var_type2'      ;;
+                        "'")   command_context='literal_string' ;;
+                        '"')   command_context='regular_string' ;;
+                        "$'")  command_context='ansi_c_string'  ;;
+                        *) command_context='cmd'
+                    esac
+                    continue
+                fi
+                ;;
         esac
-    fi
 
-    # At char at cursor, if cursor at line_len will append nothing
-    cmd_stack[${stack_index}]+=${cmdline:${i}:1}
-    command_at_cursor="${cmd_stack[${stack_index}]}"
-
-    local -i is_cursor_mid_line=1
-    (( i >= line_len )) && is_cursor_mid_line=0
-    command_at_cursor_pos=$(( i - ${#command_at_cursor} + is_cursor_mid_line ))
-
-    # trim leading spaces
-    command_at_cursor="${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}"
-    # skip leading spaces
-    command_at_cursor_pos+=$(( ${#cmd_stack[${stack_index}]} - ${#command_at_cursor} ))
-
-    # TODO: optimize this
-    [[ "${cmdline:${i}:1}" =~ [\ \(\$\}\)\"\`] ]] && return
-
-    # TODO: optimize this
-    for (( ++i; i<line_len; ++i ))
-    do
-        [[ "${cmdline:${i}:1}" =~ [\ \(\$\}\)\"\`\/] ]] && break
-        command_at_cursor+="${cmdline:${i}:1}"
+        if [[ "${command_context}" == "cmd" ||
+              "${command_context}" == "regular_string" ||
+              "${command_context}" == "ansi_c_string" ]]
+        then
+            if [[ "${c}" == '\' ]]
+            then
+                (( i+1 < cpos )) && (( ++i ))
+            elif [[ "${c}" == "$" ]]
+            then
+                l="${cmdline:$((i+2)):1}"
+                if [[ "${n}" ==  "(" && "${l}" == "(" ]]
+                then
+                    group_delim_stack+=( '$((' )
+                    (( ++offset_index, i+=2, cmd_offset[offset_index] = i + 1 ))
+                    command_context="cmd"
+                elif [[ "${n}" == "(" ]]
+                then
+                    group_delim_stack+=( '$(' )
+                    (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                    command_context="cmd"
+                elif [[ "${n}" == "{" ]]
+                then
+                    group_delim_stack+=( '${' )
+                    (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                    command_context="var_type1"
+                elif [[ "${n}" == "'" ]]
+                then
+                    group_delim_stack+=( "$'" )
+                    (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                    command_context="ansi_c_string"
+                else
+                    group_delim_stack+=( '$' )
+                    (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
+                    command_context="var_type2"
+                fi
+            elif [[ "${c}" == "'" && "${command_context}" != "regular_string" ]]
+            then
+                group_delim_stack+=( "'" )
+                (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
+                command_context="literal_string"
+            elif [[ "${c}" == '"' ]]
+            then
+                group_delim_stack+=( '"' )
+                (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
+                command_context="regular_string"
+            elif [[ "${c}" == '`' ]]
+            then
+                group_delim_stack+=( '`' )
+                (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
+                command_context="cmd"
+            elif [[ "${c}" ==  "<" && "${n}" == "(" ]]
+            then
+                group_delim_stack+=( '<(' )
+                (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                command_context="cmd"
+            elif [[ "${command_context}" == "cmd" ]]
+            then
+                case "${c}" in
+                    '|'|';'|'&')
+                        (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
+                    ;;
+                esac
+            fi
+        elif [[ "${command_context}" == "var_type2" ]]
+        then
+            case "${c}" in
+                [^a-zA-Z0-9_])
+                    unset 'group_delim_stack[-1]'
+                    unset "cmd_offset[${offset_index}]"
+                    (( --offset_index ))
+                    (( --i ))
+                    case "${group_delim_stack[-1]}" in
+                        '${')  command_context='var_type1'      ;;
+                        '$')   command_context='var_type2'      ;;
+                        "'")   command_context='literal_string' ;;
+                        '"')   command_context='regular_string' ;;
+                        "$'")  command_context='ansi_c_string'  ;;
+                        *) command_context='cmd'
+                    esac
+                ;;
+            esac
+        fi
     done
+
+    local -i inner_cmd=$(( i - ${cmd_offset[-1]} ))
+    command_at_cursor="${cmdline:${cmd_offset[-1]}:inner_cmd}"
+    command_at_cursor="${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}"
+    command_at_cursor_pos=${cmd_offset[-1]}
+    command_at_cursor_pos+=$(( inner_cmd - ${#command_at_cursor} )) # skip leading spaces
+	local rest="${cmdline:i}"
+	command_at_cursor+="${rest%%[ ()$/{\"\`\}]*}"
 }
 
 function __get_completions() {

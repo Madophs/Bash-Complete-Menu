@@ -213,7 +213,7 @@ function test_command_after_pipe() {
 
     READLINE_LINE='git status | $(cat /etc/group | le)'
     READLINE_EXPE='git status | $(cat /etc/group | less)'
-    assert_bash_completions 'le' 'less' "${READLINE_EXPE}" 33
+    assert_bash_completions 'le' 'less' "${READLINE_EXPE}" 34
 }
 
 function test_complete_in_command_substitution() {
@@ -222,7 +222,7 @@ function test_complete_in_command_substitution() {
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='echo "$(git sta)" | grep commit'
     READLINE_EXPE='echo "$(git status)" | grep commit'
-    assert_bash_completions 'git sta' 'status' "${READLINE_EXPE}" 12
+    assert_bash_completions 'git sta' 'status' "${READLINE_EXPE}" 13
 
     READLINE_LINE='RES="$(date | grep -F "$(ec $format)'
     READLINE_EXPE='RES="$(date | grep -F "$(echo $format)'
@@ -332,7 +332,7 @@ function test_double_quotes() {
 
     READLINE_LINE='echo "bash --version \"'
     READLINE_EXPE='echo "bash --version \"'
-    assert_bash_completions 'bash --version \"' '' "${READLINE_EXPE}" 22 'regular_string'
+    assert_bash_completions 'bash --version \"' '' "${READLINE_EXPE}" 23 'regular_string'
 
     READLINE_LINE='echo "bash --version "'
     READLINE_EXPE='echo "bash --version "'
@@ -390,12 +390,12 @@ function test_opt_param_assignment() {
 
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/ of='
     READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file of='
-    assert_bash_completions 'dd if=${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/spaced\ dir\ file' "${READLINE_EXPE}" 22
+    assert_bash_completions 'dd if=${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/spaced\ dir\ file' "${READLINE_EXPE}" 23
 
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/ of='
     READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/disk.txt of='
     assert_bash_completions 'dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/' \
-                            '${TEST_TEMP_DIR}/spaced\ dir\ file/disk.txt' "${READLINE_EXPE}" 40
+                            '${TEST_TEMP_DIR}/spaced\ dir\ file/disk.txt' "${READLINE_EXPE}" 41
 
     READLINE_LINE='dd if="${TEST_TEMP_D'
     READLINE_EXPE='dd if="${TEST_TEMP_DIR}'
@@ -406,24 +406,24 @@ function test_opt_param_assignment() {
     READLINE_LINE='dd if="${TEST_TEMP_DIR}/ of='
     READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file of='
     assert_bash_completions '${TEST_TEMP_DIR}/' \
-                            '${TEST_TEMP_DIR}/spaced dir file' "${READLINE_EXPE}" 23
+                            '${TEST_TEMP_DIR}/spaced dir file' "${READLINE_EXPE}" 24
 
     READLINE_LINE='dd if="${TEST_TEMP_DIR}/spaced dir file/d" of='
     READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/disk.txt" of='
     assert_bash_completions '${TEST_TEMP_DIR}/spaced dir file/d' \
-                            '${TEST_TEMP_DIR}/spaced dir file/disk.txt' "${READLINE_EXPE}" 40
+                            '${TEST_TEMP_DIR}/spaced dir file/disk.txt' "${READLINE_EXPE}" 41
 
     READLINE_LINE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/" of=output.xt'
     READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt" of=output.xt'
     assert_bash_completions '${TEST_TEMP_DIR}/spaced dir file/even deeper dir/' \
                             '${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt'\
-                            "${READLINE_EXPE}" 55
+                            "${READLINE_EXPE}" 56
 
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/ of=output.xt'
     READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here\ is\ the\ file.txt of=output.xt'
     assert_bash_completions 'dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/' \
                             '${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here\ is\ the\ file.txt' \
-                            "${READLINE_EXPE}" 58
+                            "${READLINE_EXPE}" 59
 
     popd &> /dev/null
 }
