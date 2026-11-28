@@ -70,7 +70,7 @@ function __parse_comp_input() {
 # TODO: test cases for ``
 # TODO: implement support $(( )) (( )) ${ cmd;} ${| cmd;} [[ ]]
 function __get_command_at_cursor() {
-    local -r cmdline="${1}"
+    local -r cmdline=${1}
     local -i cpos=${2:-${#cmdline}}
     local -a group_delim_stack=('&') cmd_offset=(0)
     local -i offset_index=0 i=0
@@ -80,11 +80,11 @@ function __get_command_at_cursor() {
         ['$(']=')' ['${']='}' ['(']=')' ['<(']=')' ['`']='`'
         ['"']='"' ["'"]="'" ['$']=' ' ["$'"]="'" ['$((']='))')
     command_at_cursor=""
-    command_context='cmd'
+    command_context=CTX_COMMAND
     for (( i=0; i<cpos; ++i ))
     do
-        c="${cmdline:${i}:1}"
-        n="${cmdline:$((i+1)):1}"
+        c=${cmdline:i:1}
+        n=${cmdline:i+1:1}
         case "${c}" in
             '"'|")"|'}'|"'"|'`')
                 open_delim="${group_delim_stack[-1]}"
@@ -95,96 +95,93 @@ function __get_command_at_cursor() {
                     unset "cmd_offset[${offset_index}]"
                     (( --offset_index ))
                     case "${group_delim_stack[-1]}" in
-                        '${')  command_context='var_type1'      ;;
-                        '$')   command_context='var_type2'      ;;
-                        "'")   command_context='literal_string' ;;
-                        '"')   command_context='regular_string' ;;
-                        "$'")  command_context='ansi_c_string'  ;;
-                        *) command_context='cmd'
+                        '${')  command_context=CTX_VAR_TYPE1   ;;
+                        '$')   command_context=CTX_VAR_TYPE2   ;;
+                        "'")   command_context=CTX_LITERAL_STR ;;
+                        '"')   command_context=CTX_REGULAR_STR ;;
+                        "$'")  command_context=CTX_ANSI_C_STR  ;;
+                        *)     command_context=CTX_COMMAND
                     esac
                     continue
                 fi
                 ;;
         esac
 
-        if [[ "${command_context}" == "cmd" ||
-              "${command_context}" == "regular_string" ||
-              "${command_context}" == "ansi_c_string" ]]
+        if [[ "${command_context}" == CTX_COMMAND ||
+              "${command_context}" == CTX_REGULAR_STR ||
+              "${command_context}" == CTX_ANSI_C_STR ]]
         then
             if [[ "${c}" == '\' ]]
             then
                 (( i+1 < cpos )) && (( ++i ))
             elif [[ "${c}" == "$" ]]
             then
-                l="${cmdline:$((i+2)):1}"
+                l=${cmdline:i+2:1}
                 if [[ "${n}" ==  "(" && "${l}" == "(" ]]
                 then
                     group_delim_stack+=( '$((' )
                     (( ++offset_index, i+=2, cmd_offset[offset_index] = i + 1 ))
-                    command_context="cmd"
+                    command_context=CTX_COMMAND
                 elif [[ "${n}" == "(" ]]
                 then
                     group_delim_stack+=( '$(' )
                     (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
-                    command_context="cmd"
+                    command_context=CTX_COMMAND
                 elif [[ "${n}" == "{" ]]
                 then
                     group_delim_stack+=( '${' )
                     (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
-                    command_context="var_type1"
+                    command_context=CTX_VAR_TYPE1
                 elif [[ "${n}" == "'" ]]
                 then
                     group_delim_stack+=( "$'" )
                     (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
-                    command_context="ansi_c_string"
+                    command_context=CTX_ANSI_C_STR
                 else
                     group_delim_stack+=( '$' )
                     (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
-                    command_context="var_type2"
+                    command_context=CTX_VAR_TYPE2
                 fi
-            elif [[ "${c}" == "'" && "${command_context}" != "regular_string" ]]
+            elif [[ "${c}" == "'" && "${command_context}" != CTX_REGULAR_STR ]]
             then
                 group_delim_stack+=( "'" )
                 (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
-                command_context="literal_string"
+                command_context=CTX_LITERAL_STR
             elif [[ "${c}" == '"' ]]
             then
                 group_delim_stack+=( '"' )
                 (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
-                command_context="regular_string"
+                command_context=CTX_REGULAR_STR
             elif [[ "${c}" == '`' ]]
             then
                 group_delim_stack+=( '`' )
                 (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
-                command_context="cmd"
+                command_context=CTX_COMMAND
             elif [[ "${c}" ==  "<" && "${n}" == "(" ]]
             then
                 group_delim_stack+=( '<(' )
                 (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
-                command_context="cmd"
-            elif [[ "${command_context}" == "cmd" ]]
+                command_context=CTX_COMMAND
+            elif [[ "${command_context}" == CTX_COMMAND ]]
             then
                 case "${c}" in
-                    '|'|';'|'&')
-                        (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
-                    ;;
+                    '|'|';'|'&') (( ++offset_index, cmd_offset[offset_index] = i + 1 )) ;;
                 esac
             fi
-        elif [[ "${command_context}" == "var_type2" ]]
+        elif [[ "${command_context}" == CTX_VAR_TYPE2 ]]
         then
             case "${c}" in
                 [^a-zA-Z0-9_])
                     unset 'group_delim_stack[-1]'
                     unset "cmd_offset[${offset_index}]"
-                    (( --offset_index ))
-                    (( --i ))
+                    (( --offset_index, --i ))
                     case "${group_delim_stack[-1]}" in
-                        '${')  command_context='var_type1'      ;;
-                        '$')   command_context='var_type2'      ;;
-                        "'")   command_context='literal_string' ;;
-                        '"')   command_context='regular_string' ;;
-                        "$'")  command_context='ansi_c_string'  ;;
-                        *) command_context='cmd'
+                        '${')  command_context=CTX_VAR_TYPE1      ;;
+                        '$')   command_context=CTX_VAR_TYPE2      ;;
+                        "'")   command_context=CTX_LITERAL_STR ;;
+                        '"')   command_context=CTX_REGULAR_STR ;;
+                        "$'")  command_context=CTX_ANSI_C_STR  ;;
+                        *)     command_context=CTX_COMMAND
                     esac
                 ;;
             esac
@@ -192,16 +189,16 @@ function __get_command_at_cursor() {
     done
 
     local -i inner_cmd=$(( i - ${cmd_offset[-1]} ))
-    command_at_cursor="${cmdline:${cmd_offset[-1]}:inner_cmd}"
-    command_at_cursor="${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}"
+    command_at_cursor=${cmdline:${cmd_offset[-1]}:inner_cmd}
+    command_at_cursor=${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}
     command_at_cursor_pos=${cmd_offset[-1]}
-    command_at_cursor_pos+=$(( inner_cmd - ${#command_at_cursor} )) # skip leading spaces
-	local rest="${cmdline:i}"
-	command_at_cursor+="${rest%%[ ()$/{\"\`\}]*}"
+    command_at_cursor_pos+=$(( inner_cmd - ${#command_at_cursor} )) # hop leading spaces
+	local rest=${cmdline:i}
+	command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
 }
 
 function __get_completions() {
-    [[ "${command_context}" == "literal_string" ]] && return
+    [[ "${command_context}" == CTX_LITERAL_STR ]] && return
 
     local IFS=$' \t\n'
     local completion COMP_CWORD COMP_LINE COMP_POINT COMP_WORDS COMPREPLY=()
@@ -243,7 +240,7 @@ function __get_completions() {
             # complete varnames
             local varname="${main_arg##*[$\{]}" # remove unwanted leading chars ${
             COMPREPLY=( $(printf '${%s}\n' "$(compgen -v "${varname}")") )
-        elif [[ "${command_context}" == "regular_string" ]]
+        elif [[ "${command_context}" == CTX_REGULAR_STR ]]
         then
             # variable with a slash will trigger directory and command completion
             COMPREPLY=( $(compgen -c "${main_arg}") )
@@ -251,7 +248,7 @@ function __get_completions() {
             # compgen -c queries all commands in $PATH and -d directories in $PWD
             COMPREPLY=( $(compgen -c -v "${main_arg//\\/}") )
         fi
-    elif [[ "${command_context}" == "regular_string" ]]
+    elif [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
             COMPREPLY=( "$(compgen -f "${COMP_WORDS[*]}")" )
     else
@@ -278,7 +275,7 @@ function __get_completions() {
         fi
     fi
 
-    if [[ "${command_context}" == "regular_string" ]]
+    if [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
         printf "%s\n" "${COMPREPLY[@]}" | sort -u
     else
@@ -294,7 +291,7 @@ function __insert_completion_into_readline() {
     local -i i=$((READLINE_POINT-1))
     local -i command_at_cursor_pos_end=$(( command_at_cursor_pos + ${#command_at_cursor} ))
 
-    if [[ "${command_context}" == "regular_string" ]]
+    if [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
         i=command_at_cursor_pos
     fi
@@ -305,7 +302,7 @@ function __insert_completion_into_readline() {
         [[ "${READLINE_LINE:${i}:1}" == "=" ]] && break
     done
 
-    if [[ "${command_context}" == "var_type1" && "${READLINE_LINE:${command_at_cursor_pos_end}:1}" != '}' ]]
+    if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:${command_at_cursor_pos_end}:1}" != '}' ]]
     then
         completion+="}"
     fi

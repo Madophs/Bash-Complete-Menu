@@ -332,15 +332,15 @@ function test_double_quotes() {
 
     READLINE_LINE='echo "bash --version \"'
     READLINE_EXPE='echo "bash --version \"'
-    assert_bash_completions 'bash --version \"' '' "${READLINE_EXPE}" 23 'regular_string'
+    assert_bash_completions 'bash --version \"' '' "${READLINE_EXPE}" 23 CTX_REGULAR_STR
 
     READLINE_LINE='echo "bash --version "'
     READLINE_EXPE='echo "bash --version "'
-    assert_bash_completions 'echo "bash --version "' '' "${READLINE_EXPE}" 22 'cmd'
+    assert_bash_completions 'echo "bash --version "' '' "${READLINE_EXPE}" 22 CTX_COMMAND
 
     READLINE_LINE="echo \"'\${BASH_V"
     READLINE_EXPE="echo \"'\${BASH_VERSION}"
-    assert_bash_completions "BASH_V" 'BASH_VERSION' "${READLINE_EXPE}" 15 'var_type1'
+    assert_bash_completions "BASH_V" 'BASH_VERSION' "${READLINE_EXPE}" 15 CTX_VAR_TYPE1
 }
 
 # @brief from my perspective ansi_c_string completion should behave "similar" to regular_string
@@ -350,19 +350,19 @@ function test_ansi_c_quotes() {
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE="echo \$'it\\'s still inside"
     READLINE_EXPE="echo \$'it\\'s still inside"
-    assert_bash_completions "it\\'s still inside" '' "${READLINE_EXPE}" 23 'ansi_c_string'
+    assert_bash_completions "it\\'s still inside" '' "${READLINE_EXPE}" 23 CTX_ANSI_C_STR
 
     READLINE_LINE="echo \$'foo\\\\'"
     READLINE_EXPE="echo \$'foo\\\\'"
-    assert_bash_completions "echo \$'foo\\\\'" '' "${READLINE_EXPE}" 13 'cmd'
+    assert_bash_completions "echo \$'foo\\\\'" '' "${READLINE_EXPE}" 13 CTX_COMMAND
 
     READLINE_LINE="echo \$'\$BASH_VER"
     READLINE_EXPE="echo \$'\$BASH_VERSION"
-    assert_bash_completions "BASH_VER" 'BASH_VERSION' "${READLINE_EXPE}" 16 'var_type2'
+    assert_bash_completions "BASH_VER" 'BASH_VERSION' "${READLINE_EXPE}" 16 CTX_VAR_TYPE2
 
     READLINE_LINE="echo \$'\$(git stat"
     READLINE_EXPE="echo \$'\$(git status"
-    assert_bash_completions "git stat" 'status' "${READLINE_EXPE}" 17 'cmd'
+    assert_bash_completions "git stat" 'status' "${READLINE_EXPE}" 17 CTX_COMMAND
 }
 
 function test_opt_param_assignment() {
