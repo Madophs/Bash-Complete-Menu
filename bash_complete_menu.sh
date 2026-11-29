@@ -107,6 +107,7 @@ function __get_command_at_cursor() {
                         '$((') command_context=CTX_ARITHMETIC  ;;
                         *)     command_context=CTX_COMMAND
                     esac
+                    [[ "${c}${n}" == "${close_delim}" ]] && (( ++i ))
                     continue
                 fi
                 ;;
