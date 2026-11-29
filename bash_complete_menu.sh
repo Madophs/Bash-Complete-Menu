@@ -38,6 +38,7 @@ function __get_cursor_position() {
     ccol_ref=${pos[1]}
 }
 
+# TODO: make smarter tokenization depending on context
 function __parse_comp_input() {
     local -n comp_words_ptr=${1}
     shift
@@ -45,18 +46,20 @@ function __parse_comp_input() {
     local -i input_len=${#raw_input}
     local -i is_escaped_char=0
     local token=''
+    local c=''
     for (( i=0; i<input_len; ++i ))
     do
         for (( ; i<input_len; ++i ))
         do
-            [[ "${raw_input:${i}:1}" == ' ' && ${is_escaped_char} == 0 ]] && break
+            c=${raw_input:i:1}
+            [[ "${c}" == ' ' && ${is_escaped_char} == 0 ]] && break
 
-            token+="${raw_input:${i}:1}"
+            token+=${c}
 
             if [[ ${is_escaped_char} == 1 ]]
             then
                 is_escaped_char=0
-            elif [[ "${raw_input:${i}:1}" == '\' ]]
+            elif [[ "${c}" == '\' ]]
             then
                 is_escaped_char=1 # Next character most be escaped
             fi
@@ -100,6 +103,8 @@ function __get_command_at_cursor() {
                         "'")   command_context=CTX_LITERAL_STR ;;
                         '"')   command_context=CTX_REGULAR_STR ;;
                         "$'")  command_context=CTX_ANSI_C_STR  ;;
+                        '((')  command_context=CTX_ARITHMETIC  ;;
+                        '$((') command_context=CTX_ARITHMETIC  ;;
                         *)     command_context=CTX_COMMAND
                     esac
                     continue
@@ -109,7 +114,8 @@ function __get_command_at_cursor() {
 
         if [[ "${command_context}" == CTX_COMMAND ||
               "${command_context}" == CTX_REGULAR_STR ||
-              "${command_context}" == CTX_ANSI_C_STR ]]
+              "${command_context}" == CTX_ANSI_C_STR ||
+              "${command_context}" == CTX_ARITHMETIC ]]
         then
             if [[ "${c}" == '\' ]]
             then
@@ -121,7 +127,7 @@ function __get_command_at_cursor() {
                 then
                     group_delim_stack+=( '$((' )
                     (( ++offset_index, i+=2, cmd_offset[offset_index] = i + 1 ))
-                    command_context=CTX_COMMAND
+                    command_context=CTX_ARITHMETIC
                 elif [[ "${n}" == "(" ]]
                 then
                     group_delim_stack+=( '$(' )
@@ -162,10 +168,21 @@ function __get_command_at_cursor() {
                 group_delim_stack+=( '<(' )
                 (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
                 command_context=CTX_COMMAND
+            elif [[ "${c}" ==  "(" && "${n}" == "(" && "${command_context}" == CTX_COMMAND ]]
+            then
+                group_delim_stack+=( '((' )
+                (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                command_context=CTX_ARITHMETIC
             elif [[ "${command_context}" == CTX_COMMAND ]]
             then
                 case "${c}" in
                     '|'|';'|'&') (( ++offset_index, cmd_offset[offset_index] = i + 1 )) ;;
+                esac
+            elif [[ "${command_context}" == CTX_ARITHMETIC ]]
+            then
+                case "${c}" in
+                    '+'|'-'|'*'|'/'|'('|')'|'%'|'='|'<'|'>'|'&'|'|'|'^'|'!'|'~'|'?'|':'|',')
+                        (( ++offset_index, cmd_offset[offset_index] = i + 1 )) ;;
                 esac
             fi
         elif [[ "${command_context}" == CTX_VAR_TYPE2 ]]
@@ -176,11 +193,13 @@ function __get_command_at_cursor() {
                     unset "cmd_offset[${offset_index}]"
                     (( --offset_index, --i ))
                     case "${group_delim_stack[-1]}" in
-                        '${')  command_context=CTX_VAR_TYPE1      ;;
-                        '$')   command_context=CTX_VAR_TYPE2      ;;
+                        '${')  command_context=CTX_VAR_TYPE1   ;;
+                        '$')   command_context=CTX_VAR_TYPE2   ;;
                         "'")   command_context=CTX_LITERAL_STR ;;
                         '"')   command_context=CTX_REGULAR_STR ;;
                         "$'")  command_context=CTX_ANSI_C_STR  ;;
+                        '((')  command_context=CTX_ARITHMETIC  ;;
+                        '$((') command_context=CTX_ARITHMETIC  ;;
                         *)     command_context=CTX_COMMAND
                     esac
                 ;;
@@ -226,13 +245,22 @@ function __get_completions() {
     local main_arg="${COMP_WORDS[0]}"
 
     # for single/partial cmds queries are done through compgen
-    if (( ${#COMP_WORDS[@]} == 0 ))
+    if [[ ${#COMP_WORDS[@]} -eq 0 && "${command_context}" == CTX_COMMAND ]]
     then
         COMPREPLY=( "$(compgen -d)" )
+    elif [[ "${command_context}" == CTX_ARITHMETIC ]]
+    then
+        if (( ${#COMP_WORDS[@]} != 0 ))
+        then
+            pdebug "${COMP_WORDS[-1]}"
+            IFS=$'\n' COMPREPLY=( $(compgen -v "${COMP_WORDS[-1]}") )
+        else
+            IFS=$'\n' COMPREPLY=( $(compgen -v) )
+        fi
     elif (( ${#COMP_WORDS[@]} == 1 ))
     then
         IFS=$'\n' # create arrays using \n as separator
-        if [[ "${command_context}" == var_type* ]]
+        if [[ "${command_context}" == CTX_VAR_TYPE* ]]
         then
             COMPREPLY=( $(printf '%s\n' "$(compgen -v "${main_arg}")") )
         elif [[ "${main_arg}" =~ ^\$\{?[a-zA-Z_0-9]+$ ]]

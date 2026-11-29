@@ -233,6 +233,36 @@ function test_complete_in_command_substitution() {
     assert_bash_completions 'git status --bran' '--branch' "${READLINE_EXPE}"
 }
 
+function test_arithmetic_expressions() {
+    local READLINE_LINE="" READLINE_EXPE=""
+    #                        1         2         3         4         5         6         7         8         9
+    #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
+    local -i num1=3 numeric_val=10 MAX_VALUE=99
+    READLINE_LINE='echo $(('
+    READLINE_EXPE='echo $((num1'
+    assert_bash_completions '' 'num1' "${READLINE_EXPE}" 8 CTX_ARITHMETIC
+
+    READLINE_LINE='echo $((num1+'
+    READLINE_EXPE='echo $((num1+MAX_VALUE'
+    assert_bash_completions '' 'MAX_VALUE' "${READLINE_EXPE}"
+
+    READLINE_LINE='echo $((num1+((val)/num))'
+    READLINE_EXPE='echo $((num1+((val)/numeric_val))'
+    assert_bash_completions 'num' 'numeric_val' "${READLINE_EXPE}" 23
+
+    READLINE_LINE='echo "$(( num1 | ))"'
+    READLINE_EXPE='echo "$(( num1 | numeric_val))"'
+    assert_bash_completions '' 'numeric_val' "${READLINE_EXPE}" 17 CTX_ARITHMETIC
+
+    READLINE_LINE='(( num1++, ++ ))'
+    READLINE_EXPE='(( num1++, ++numeric_val ))'
+    assert_bash_completions '' 'numeric_val' "${READLINE_EXPE}" 13 CTX_ARITHMETIC
+
+    READLINE_LINE='if (( num >=  ))'
+    READLINE_EXPE='if (( num >= MAX_VALUE ))'
+    assert_bash_completions '' 'MAX_VALUE' "${READLINE_EXPE}" 13 CTX_ARITHMETIC
+}
+
 function test_complete_in_process_substitution() {
     local READLINE_LINE="" READLINE_EXPE=""
     #                        1         2         3         4         5         6         7         8         9
