@@ -148,7 +148,7 @@ function __get_command_at_cursor() {
                 case "${c}" in
                     '|'|';'|'&')
                         group_delim_stack+=( "${c}" )
-                        (( ++stack_index, cmd_offset[offset_index] = i + 1 ))
+                        (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
                     ;;
                 esac
             elif [[ "${command_context}" == CTX_ARITHMETIC ]]
