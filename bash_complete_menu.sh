@@ -220,17 +220,18 @@ function __get_completions() {
     }
 
     COMP_LINE="${*}"
-    COMP_POINT=${#COMP_LINE}
-    COMP_WORDS=(${COMP_LINE//\\ /$'\x1f'})
-    if [[ ${COMP_LINE[*]: -1} == ' ' && ${COMP_LINE[*]: -2} != '\ ' ]]
-    then
-        COMP_WORDS+=('')
-    fi
-    (( ${#COMP_WORDS[@]} == 0 )) && COMP_WORDS+=('')
-    COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
-
     if [[ "${command_context}" == CTX_COMMAND ]]
     then
+        COMP_POINT=${#COMP_LINE}
+        COMP_WORDS=(${COMP_LINE//\\ /$'\x1f'})
+        # To complete commands like 'cd '
+        if [[ ${COMP_LINE[*]: -1} == ' ' && ${COMP_LINE[*]: -2} != '\ ' ]]
+        then
+            COMP_WORDS+=('')
+        fi
+        (( ${#COMP_WORDS[@]} == 0 )) && COMP_WORDS+=('')
+        COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
+
         local first_arg=${COMP_WORDS[0]}
         completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
 
@@ -252,7 +253,6 @@ function __get_completions() {
             COMPREPLY=( "$(compgen -c -v "${COMP_WORDS[*]}")" )
         fi
     else
-        COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/ }" )
         IFS=$'\n'
         case "${command_context}" in
             CTX_REGULAR_STR)
