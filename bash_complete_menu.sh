@@ -252,7 +252,6 @@ function __get_completions() {
     then
         if (( ${#COMP_WORDS[@]} != 0 ))
         then
-            pdebug "${COMP_WORDS[-1]}"
             IFS=$'\n' COMPREPLY=( $(compgen -v "${COMP_WORDS[-1]}") )
         else
             IFS=$'\n' COMPREPLY=( $(compgen -v) )
@@ -278,7 +277,7 @@ function __get_completions() {
         fi
     elif [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
-            COMPREPLY=( "$(compgen -f "${COMP_WORDS[*]}")" )
+        COMPREPLY=( "$(compgen -f "${COMP_WORDS[*]}")" )
     else
         # determine completion function
         completion=$(complete -p "${main_arg}" 2>/dev/null | awk '{print $(NF-1)}')
