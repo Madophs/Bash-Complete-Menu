@@ -190,6 +190,7 @@ function __get_command_at_cursor() {
 
     if [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
+        command_parent_pos=0
         local -i j=${#group_delim_stack[@]}
         for (( --j; j>0; --j ))
         do
@@ -265,7 +266,6 @@ function __get_completions() {
                     COMPREPLY=( $(compgen -f "${COMP_LINE}") )
                 fi
                 ;;
-
             CTX_VAR_TYPE*|CTX_ARITHMETIC)
                 COMPREPLY=( $(compgen -v "${COMP_LINE}") )
                 ;;
