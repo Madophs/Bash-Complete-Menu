@@ -146,7 +146,10 @@ function __get_command_at_cursor() {
             elif [[ "${command_context}" == CTX_COMMAND ]]
             then
                 case "${c}" in
-                    '|'|';'|'&') (( ++offset_index, cmd_offset[offset_index] = i + 1 )) ;;
+                    '|'|';'|'&')
+                        group_delim_stack+=( "${c}" )
+                        (( ++stack_index, cmd_offset[offset_index] = i + 1 ))
+                    ;;
                 esac
             elif [[ "${command_context}" == CTX_ARITHMETIC ]]
             then
@@ -184,6 +187,24 @@ function __get_command_at_cursor() {
     command_at_cursor_pos+=$(( inner_cmd - ${#command_at_cursor} )) # hop leading spaces
 	local rest=${cmdline:i}
 	command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+
+    if [[ "${command_context}" == CTX_REGULAR_STR ]]
+    then
+        local -i j=${#group_delim_stack[@]}
+        for (( --j; j>0; --j ))
+        do
+            case "${group_delim_stack[j]}" in
+                '$('|'`'|';'|'&'|'|')
+                    command_parent_pos=${cmd_offset[j]}
+                    break
+                    ;;
+            esac
+        done
+        (( inner_cmd = command_at_cursor_pos - command_parent_pos ))
+        local command_parent=${cmdline:command_parent_pos:inner_cmd}
+        command_parent=${command_parent#"${command_parent%%[![:space:]]*}"}
+        command_parent_pos+=$(( inner_cmd - ${#command_parent} )) # hop leading spaces
+    fi
 }
 
 function __get_completions() {
@@ -212,14 +233,12 @@ function __get_completions() {
         local first_arg=${COMP_WORDS[0]}
         completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
 
-        # run _completion_loader only if necessary
         if [[ -z ${completion} ]]
         then
             _completion_loader "${first_arg}"
             completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
         fi
 
-        # ensure completion was detected
         if [[ -n "${completion}" && "${completion}" != "_comp_complete_minimal" ]]
         then
             COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
@@ -234,21 +253,23 @@ function __get_completions() {
     else
         COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/ }" )
         IFS=$'\n'
-        if [[ "${command_context}" == CTX_REGULAR_STR ]]
-        then
-            if [[ "${COMP_LINE}" == "" ]]
-            then
-                COMPREPLY=( $(compgen -d) )
-            else
-                COMPREPLY=( $(compgen -c "${COMP_LINE}") )
-            fi
-        elif [[ "${command_context}" == CTX_VAR_TYPE* ]]
-        then
-            COMPREPLY=( $(compgen -v "${COMP_LINE}") )
-        elif [[ "${command_context}" == CTX_ARITHMETIC ]]
-        then
-            COMPREPLY=( $(compgen -v "${COMP_LINE}") )
-        fi
+        case "${command_context}" in
+            CTX_REGULAR_STR)
+                if [[ "${COMP_LINE}" == "" ]]
+                then
+                    COMPREPLY=( $(compgen -d) )
+                elif [[ "${READLINE_LINE:command_parent_pos:1}" == '"' ]]
+                then
+                    COMPREPLY=( $(compgen -c "${COMP_LINE}") )
+                else
+                    COMPREPLY=( $(compgen -f "${COMP_LINE}") )
+                fi
+                ;;
+
+            CTX_VAR_TYPE*|CTX_ARITHMETIC)
+                COMPREPLY=( $(compgen -v "${COMP_LINE}") )
+                ;;
+        esac
     fi
 
     if [[ "${command_context}" == CTX_REGULAR_STR ]]
@@ -467,7 +488,7 @@ function bash_complete_menu() {
 
     local -i are_completions_updated=0
     local command_at_cursor="" command_context=""
-    local -i command_at_cursor_pos=0
+    local -i command_at_cursor_pos=0 command_parent_pos=0
     local -a complist=()
     echo -ne "${__NOCURSOR}"
     local IFS=$'\n'

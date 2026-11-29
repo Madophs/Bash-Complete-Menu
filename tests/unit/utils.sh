@@ -45,7 +45,7 @@ function assert_bash_completions() {
     local -i READLINE_POINT=${4:-${#READLINE_LINE}}
     local expected_command_context="${5}"
     local command_at_cursor="" command_context=""
-    local -i command_at_cursor_pos=0
+    local -i command_at_cursor_pos=0 command_parent_pos=0
     local -a complist=()
     local -i complist_index=0
 
