@@ -91,8 +91,8 @@ function test_single_command_completion() {
 function test_single_command_completion_with_params() {
     local READLINE_LINE="" READLINE_EXPE=""
     READLINE_LINE='git sta'
-    READLINE_EXPE='git status'
-    assert_bash_completions 'git sta' 'status' "${READLINE_EXPE}"
+    READLINE_EXPE='git status '
+    assert_bash_completions 'git sta' 'status ' "${READLINE_EXPE}"
 }
 
 function test_complete_varname() {
@@ -213,16 +213,16 @@ function test_complete_in_command_substitution() {
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='echo "$(git sta)" | grep commit'
-    READLINE_EXPE='echo "$(git status)" | grep commit'
-    assert_bash_completions 'git sta' 'status' "${READLINE_EXPE}" 13
+    READLINE_EXPE='echo "$(git status )" | grep commit'
+    assert_bash_completions 'git sta' 'status ' "${READLINE_EXPE}" 13
 
     READLINE_LINE='RES="$(date | grep -F "$(ec $format)'
     READLINE_EXPE='RES="$(date | grep -F "$(echo $format)'
     assert_bash_completions 'ec' 'echo' "${READLINE_EXPE}" 26
 
     READLINE_LINE='RES="$(date | grep -F "$(echo $format | cat < <(echo "$(git status --bran'
-    READLINE_EXPE='RES="$(date | grep -F "$(echo $format | cat < <(echo "$(git status --branch'
-    assert_bash_completions 'git status --bran' '--branch' "${READLINE_EXPE}"
+    READLINE_EXPE='RES="$(date | grep -F "$(echo $format | cat < <(echo "$(git status --branch '
+    assert_bash_completions 'git status --bran' '--branch ' "${READLINE_EXPE}"
 }
 
 function test_arithmetic_expressions() {
@@ -261,11 +261,11 @@ function test_complete_in_process_substitution() {
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='cat < <(git l origin) | sed "s/a/f/g"'
     READLINE_EXPE='cat < <(git log origin) | sed "s/a/f/g"'
-    assert_bash_completions 'git l' 'log' "${READLINE_EXPE}" 12
+    assert_bash_completions 'git l' 'log ' "${READLINE_EXPE}" 12
 
     READLINE_LINE='cat <(git l origin; history) | sed "s/a/f/g"'
     READLINE_EXPE='cat <(git log origin; history) | sed "s/a/f/g"'
-    assert_bash_completions 'git l' 'log' "${READLINE_EXPE}" 10
+    assert_bash_completions 'git l' 'log ' "${READLINE_EXPE}" 10
 
     READLINE_LINE='cat <(git l origin; hi) | sed "s/a/f/g"'
     READLINE_EXPE='cat <(git l origin; history) | sed "s/a/f/g"'
@@ -303,8 +303,8 @@ function test_logical_cmd_operators() {
     assert_bash_completions 'ech' 'echo' "${READLINE_EXPE}" 15
 
     READLINE_LINE='ls .git && git st'
-    READLINE_EXPE='ls .git && git status'
-    assert_bash_completions 'git st' 'status' "${READLINE_EXPE}"
+    READLINE_EXPE='ls .git && git status '
+    assert_bash_completions 'git st' 'status ' "${READLINE_EXPE}"
 }
 
 function test_single_quotes() {
@@ -337,8 +337,8 @@ function test_double_quotes() {
     assert_bash_completions "some | git st" '' "${READLINE_EXPE}"
 
     READLINE_LINE='echo "$(git stat'
-    READLINE_EXPE='echo "$(git status'
-    assert_bash_completions "git stat" 'status' "${READLINE_EXPE}"
+    READLINE_EXPE='echo "$(git status '
+    assert_bash_completions "git stat" 'status ' "${READLINE_EXPE}"
 
     READLINE_LINE='echo "hello (world) $BASH_VER'
     READLINE_EXPE='echo "hello (world) $BASH_VERSION'
@@ -383,8 +383,8 @@ function test_ansi_c_quotes() {
     assert_bash_completions "BASH_VER" 'BASH_VERSION' "${READLINE_EXPE}" 16 CTX_VAR_TYPE2
 
     READLINE_LINE="echo \$'\$(git stat"
-    READLINE_EXPE="echo \$'\$(git status"
-    assert_bash_completions "git stat" 'status' "${READLINE_EXPE}" 17 CTX_COMMAND
+    READLINE_EXPE="echo \$'\$(git status "
+    assert_bash_completions "git stat" 'status ' "${READLINE_EXPE}" 17 CTX_COMMAND
 }
 
 function test_opt_param_assignment() {

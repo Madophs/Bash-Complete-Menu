@@ -306,6 +306,11 @@ function __insert_completion_into_readline() {
     then
         completion+="}"
     fi
+
+    if [[ "${completion: -1}" == ' ' && "${READLINE_LINE:command_at_cursor_pos_end:1}" == ' ' ]]
+    then
+        (( ++command_at_cursor_pos_end ))
+    fi
     READLINE_LINE="${READLINE_LINE:0:$((i+1))}${completion}${READLINE_LINE:${command_at_cursor_pos_end}}"
     READLINE_POINT=$(( i + 1 + ${#completion} ))
     is_job_done=1
