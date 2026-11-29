@@ -45,12 +45,12 @@ function test_cd_dir_backspace_completion() {
     local -i READLINE_POINT=${4:-${#READLINE_LINE}}
     local -a complist=()
     __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-    mapfile -t complist < <( __get_completions "${command_at_cursor}" )
+    __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${complist[*]}" "mega0 mega1 mega2"
     # Deleting the last character yields "cd m"
     __input_handling <<< $'\x7f' # backspace
     __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-    mapfile -t complist < <( __get_completions "${command_at_cursor}" )
+    __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${READLINE_LINE}" "cd m"
     fwktest_assert_string_equals "${complist[*]}" "mega0 mega1 mega2 mga0 mga1 mga2"
     popd &> /dev/null || { echo "Failed to popd \${TEST_TEMP_DIR}"; exit 1; }
@@ -66,12 +66,12 @@ function test_cd_dir_backspace_in_the_middle_completion() {
     local -i READLINE_POINT=5 # Cursor at «cd me|g»
     local -a complist=()
     __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-    mapfile -t complist < <( __get_completions "${command_at_cursor}" )
+    __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${complist[*]}" "mega0 mega1 mega2"
     # Deleting "e" yields "cd mg" ∴ filtering out mega* directories
     __input_handling <<< $'\x7f' # backspace
     __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-    mapfile -t complist < <( __get_completions "${command_at_cursor}" )
+    __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${READLINE_LINE}" "cd mg"
     fwktest_assert_string_equals "${complist[*]}" "mga0 mga1 mga2"
     popd &> /dev/null || { echo "Failed to popd \${TEST_TEMP_DIR}"; exit 1; }

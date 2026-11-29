@@ -277,10 +277,10 @@ function __get_completions() {
 
     if [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
-        printf "%s\n" "${COMPREPLY[@]}" | sort -u
+        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u)
     else
         # current command is not quoted ∴ escape spaces
-        printf "%s\n" "${COMPREPLY[@]}" | sort -u | sed 's/\([^\]\) \([^ .]\)/\1\\ \2/g'
+        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u | sed 's/\([^\]\) \([^ .]\)/\1\\ \2/g')
     fi
 }
 
@@ -502,7 +502,7 @@ function bash_complete_menu() {
             echo -ne "${__CLEAR_LINE}${__CLEAR_2BOTTOM_SCREEN}"
 
             __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-            complist=( $(__get_completions "${command_at_cursor}") )
+            __get_completions "${command_at_cursor}"
             complist_size=${#complist[@]}
             [[ ${complist_size} == 0 || "${complist[*]}" == "''" ]] && break
 

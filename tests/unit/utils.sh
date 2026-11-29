@@ -50,7 +50,7 @@ function assert_bash_completions() {
     local -i complist_index=0
 
     __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-    complist=( $(__get_completions "${command_at_cursor}") )
+    __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${expected_command_at_cursor}" "${command_at_cursor}"
     if [[ "${expected_value_in_completions}" != '' ]]
     then
