@@ -155,7 +155,7 @@ function __get_command_at_cursor() {
             then
                 case "${c}" in
                     '+'|'-'|'*'|'/'|'('|')'|'%'|'='|'<'|'>'|'&'|'|'|'^'|'!'|'~'|'?'|':'|',')
-                        (( ++offset_index, cmd_offset[offset_index] = i + 1 )) ;;
+                        (( cmd_offset[offset_index] = i + 1 )) ;;
                 esac
             fi
         elif [[ "${command_context}" == CTX_VAR_TYPE2 ]]
