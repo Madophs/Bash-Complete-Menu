@@ -9,6 +9,15 @@ __RESTORE_CURSOR='\e8'
 __INVERT='\e[7m'
 __INVERT_BLK='\e[27m'
 
+declare -g -i __BASH_COMPLETION_AVAIL=1
+# load bash-completion if necessary
+if ! declare -F _completion_loader &> /dev/null;
+then
+    source /usr/share/bash-completion/bash_completion &> /dev/null || {
+        __BASH_COMPLETION_AVAIL=0
+    }
+fi
+
 : "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
 
 function __get_cursor_position() {
@@ -213,12 +222,6 @@ function __get_completions() {
 
     local IFS=$' \t\n'
     local completion COMP_CWORD COMP_LINE COMP_POINT COMP_WORDS COMPREPLY=()
-
-    #load bash-completion if necessary
-    declare -F _completion_loader &>/dev/null || {
-        source /usr/share/bash-completion/bash_completion
-    }
-
     COMP_LINE="${*}"
     if [[ "${command_context}" == CTX_COMMAND ]]
     then
@@ -235,7 +238,7 @@ function __get_completions() {
         local first_arg=${COMP_WORDS[0]}
         completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
 
-        if [[ -z ${completion} ]]
+        if [[ -z "${completion}" && ${__BASH_COMPLETION_AVAIL} -ne 0 ]]
         then
             _completion_loader "${first_arg}"
             completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
