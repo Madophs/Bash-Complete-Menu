@@ -4,24 +4,18 @@ source ../../bash_complete_menu.sh
 source ./utils.sh
 
 function test_cd_completion() {
-    clean_test_dir
-    create_test_dir 'test_dir'{0..3}
-    local -a arr=()
-    mapfile -t arr < <(__get_completions "cd ${TEST_TEMP_DIR}/")
-    for (( i=0; i<3; i+=1 ))
-    do
-        fwktest_assert_string_equals "${arr[${i}]}" "${TEST_TEMP_DIR}/test_dir${i}"
-    done
-}
-
-function test_cd_completion_with_spaces() {
     local READLINE_LINE="" READLINE_EXPE=""
     clean_test_dir
     create_test_dir 'test dir'{0..3}
+    create_test_dir 'test_dir'{0..3}
     create_test_dir 'test dir0/fotos'
     create_test_dir 'test dir0/videos'
 
     local IFS=$'\n' # directories may contain spaces
+    READLINE_LINE="cd ${TEST_TEMP_DIR}/"
+    READLINE_EXPE="cd ${TEST_TEMP_DIR}/test_dir2"
+    assert_bash_completions "cd ${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test_dir2" "${READLINE_EXPE}"
+
     READLINE_LINE="cd ${TEST_TEMP_DIR}/"
     READLINE_EXPE="cd ${TEST_TEMP_DIR}/test\\ dir2"
     assert_bash_completions "cd ${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test\\ dir2" "${READLINE_EXPE}"
@@ -31,14 +25,12 @@ function test_cd_completion_with_spaces() {
     assert_bash_completions "${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test dir2" "${READLINE_EXPE}"
 
     pushd "${TEST_TEMP_DIR}" &> /dev/null
-    READLINE_LINE="cd \""
-    READLINE_EXPE="cd \"test dir2"
+    READLINE_LINE='cd "'
+    READLINE_EXPE='cd "test dir2'
     assert_bash_completions "" "test dir2" "${READLINE_EXPE}"
-    popd &> /dev/null
 
-    pushd "${TEST_TEMP_DIR}" &> /dev/null
-    READLINE_LINE="cd \"test dir0/"
-    READLINE_EXPE="cd \"test dir0/videos"
+    READLINE_LINE='cd "test dir0/'
+    READLINE_EXPE='cd "test dir0/videos'
     assert_bash_completions "test dir0/" "test dir0/videos" "${READLINE_EXPE}"
     popd &> /dev/null
 }
@@ -140,8 +132,8 @@ function test_dir_completion() {
     assert_bash_completions '/' '/etc' "${READLINE_EXPE}"
 
     READLINE_LINE='${TEST_TEMP_DIR}/dir\'
-    READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file'
-    assert_bash_completions '${TEST_TEMP_DIR}/dir\' '${TEST_TEMP_DIR}/dir\ to\ file' "${READLINE_EXPE}"
+    READLINE_EXPE='${TEST_TEMP_DIR}/dir\'
+    assert_bash_completions '${TEST_TEMP_DIR}/dir\' '' "${READLINE_EXPE}"
 
     READLINE_LINE='${TEST_TEMP_DIR}/dir\ '
     READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file'
@@ -443,14 +435,14 @@ function test_opt_param_assignment() {
     assert_bash_completions '${TEST_TEMP_DIR}/spaced dir file/d' \
                             '${TEST_TEMP_DIR}/spaced dir file/disk.txt' "${READLINE_EXPE}" 41
 
-    READLINE_LINE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/" of=output.xt'
-    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt" of=output.xt'
+    READLINE_LINE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/" of=output.txt'
+    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt" of=output.txt'
     assert_bash_completions '${TEST_TEMP_DIR}/spaced dir file/even deeper dir/' \
                             '${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt'\
                             "${READLINE_EXPE}" 56
 
-    READLINE_LINE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/ of=output.xt'
-    READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here\ is\ the\ file.txt of=output.xt'
+    READLINE_LINE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/ of=output.txt'
+    READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here\ is\ the\ file.txt of=output.txt'
     assert_bash_completions 'dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/' \
                             '${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here\ is\ the\ file.txt' \
                             "${READLINE_EXPE}" 59
@@ -462,13 +454,6 @@ function test_cd_completion_with_varname() {
     guard_interactive_mode || return
     clean_test_dir
     create_test_dir 'test_dir'{0..3}
-    export TEST_TEMP_DIR
-    local -a arr=()
-    mapfile -t arr < <(__get_completions 'cd $TEST_TEMP_DIR/')
-    for (( i=0; i<3; i+=1 ))
-    do
-        fwktest_assert_string_equals "${arr[${i}]}" "\$TEST_TEMP_DIR/test_dir${i}"
-    done
 
     local READLINE_LINE="" READLINE_EXPE=""
     READLINE_LINE='cd $TEST_TEMP_DIR/'

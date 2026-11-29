@@ -38,37 +38,6 @@ function __get_cursor_position() {
     ccol_ref=${pos[1]}
 }
 
-# TODO: make smarter tokenization depending on context
-function __parse_comp_input() {
-    local -n comp_words_ptr=${1}
-    shift
-    local raw_input="${*}"
-    local -i input_len=${#raw_input}
-    local -i is_escaped_char=0
-    local token=''
-    local c=''
-    for (( i=0; i<input_len; ++i ))
-    do
-        for (( ; i<input_len; ++i ))
-        do
-            c=${raw_input:i:1}
-            [[ "${c}" == ' ' && ${is_escaped_char} == 0 ]] && break
-
-            token+=${c}
-
-            if [[ ${is_escaped_char} == 1 ]]
-            then
-                is_escaped_char=0
-            elif [[ "${c}" == '\' ]]
-            then
-                is_escaped_char=1 # Next character most be escaped
-            fi
-        done
-        [[ -n "${token}" ]] && comp_words_ptr+=( "${token}" )
-        token=''
-    done
-}
-
 # TODO: test cases agains '\''
 # TODO: test cases for ``
 # TODO: implement support $(( )) (( )) ${ cmd;} ${| cmd;} [[ ]]
@@ -230,76 +199,55 @@ function __get_completions() {
 
     COMP_LINE="${*}"
     COMP_POINT=${#COMP_LINE}
-
-    __parse_comp_input COMP_WORDS "${COMP_LINE}"
-
-    # add '' to COMP_WORDS if the last character of the command line is a space
+    COMP_WORDS=(${COMP_LINE//\\ /$'\x1f'})
     if [[ ${COMP_LINE[*]: -1} == ' ' && ${COMP_LINE[*]: -2} != '\ ' ]]
     then
         COMP_WORDS+=('')
     fi
-
-    # index of the last word
+    (( ${#COMP_WORDS[@]} == 0 )) && COMP_WORDS+=('')
     COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
 
-    # main arg usually holds a command, directory or variable
-    local main_arg="${COMP_WORDS[0]}"
-
-    # for single/partial cmds queries are done through compgen
-    if [[ ${#COMP_WORDS[@]} -eq 0 && "${command_context}" == CTX_COMMAND ]]
+    if [[ "${command_context}" == CTX_COMMAND ]]
     then
-        COMPREPLY=( "$(compgen -d)" )
-    elif [[ "${command_context}" == CTX_ARITHMETIC ]]
-    then
-        if (( ${#COMP_WORDS[@]} != 0 ))
-        then
-            IFS=$'\n' COMPREPLY=( $(compgen -v "${COMP_WORDS[-1]}") )
-        else
-            IFS=$'\n' COMPREPLY=( $(compgen -v) )
-        fi
-    elif (( ${#COMP_WORDS[@]} == 1 ))
-    then
-        IFS=$'\n' # create arrays using \n as separator
-        if [[ "${command_context}" == CTX_VAR_TYPE* ]]
-        then
-            COMPREPLY=( $(printf '%s\n' "$(compgen -v "${main_arg}")") )
-        elif [[ "${main_arg}" =~ ^\$\{?[a-zA-Z_0-9]+$ ]]
-        then
-            # complete varnames
-            local varname="${main_arg##*[$\{]}" # remove unwanted leading chars ${
-            COMPREPLY=( $(printf '${%s}\n' "$(compgen -v "${varname}")") )
-        elif [[ "${command_context}" == CTX_REGULAR_STR ]]
-        then
-            # variable with a slash will trigger directory and command completion
-            COMPREPLY=( $(compgen -c "${main_arg}") )
-        else
-            # compgen -c queries all commands in $PATH and -d directories in $PWD
-            COMPREPLY=( $(compgen -c -v "${main_arg//\\/}") )
-        fi
-    elif [[ "${command_context}" == CTX_REGULAR_STR ]]
-    then
-        COMPREPLY=( "$(compgen -f "${COMP_WORDS[*]}")" )
-    else
-        # determine completion function
-        completion=$(complete -p "${main_arg}" 2>/dev/null | awk '{print $(NF-1)}')
+        local first_arg=${COMP_WORDS[0]}
+        completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
 
         # run _completion_loader only if necessary
         if [[ -z ${completion} ]]
         then
-            # load completion
-            _completion_loader "${main_arg}"
-
-            # detect completion
-            completion=$(complete -p "${main_arg}" 2>/dev/null | awk '{print $(NF-1)}')
+            _completion_loader "${first_arg}"
+            completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
         fi
 
         # ensure completion was detected
         if [[ -n "${completion}" && "${completion}" != "_comp_complete_minimal" ]]
         then
-            # execute completion function
+            COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
             ${completion} 2> /dev/null
+        elif [[ -z "${first_arg}" ]]
+        then
+            COMPREPLY=( "$(compgen -d)" )
         else
-            COMPREPLY=( "$(compgen -f "${COMP_WORDS[*]:1}")" )
+            COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
+            COMPREPLY=( "$(compgen -c -v "${COMP_WORDS[*]}")" )
+        fi
+    else
+        COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/ }" )
+        IFS=$'\n'
+        if [[ "${command_context}" == CTX_REGULAR_STR ]]
+        then
+            if [[ "${COMP_LINE}" == "" ]]
+            then
+                COMPREPLY=( $(compgen -d) )
+            else
+                COMPREPLY=( $(compgen -c "${COMP_LINE}") )
+            fi
+        elif [[ "${command_context}" == CTX_VAR_TYPE* ]]
+        then
+            COMPREPLY=( $(compgen -v "${COMP_LINE}") )
+        elif [[ "${command_context}" == CTX_ARITHMETIC ]]
+        then
+            COMPREPLY=( $(compgen -v "${COMP_LINE}") )
         fi
     fi
 
