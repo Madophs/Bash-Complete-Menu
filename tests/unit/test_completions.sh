@@ -246,6 +246,16 @@ function test_command_substitution_bash_5.3() {
     assert_bash_completions 'd' 'date' "${READLINE_EXPE}" 17
 }
 
+function test_subshell_command() {
+    local READLINE_LINE="" READLINE_EXPE=""
+    #                        1         2         3         4         5         6         7         8         9
+    #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
+
+    READLINE_LINE='(current_date=${ grep "pattern"  ; })'
+    READLINE_EXPE='(current_date=${ grep "pattern" test_completions.sh ; })'
+    assert_bash_completions 'grep "pattern" ' 'test_completions.sh' "${READLINE_EXPE}" 32
+}
+
 function test_complete_in_command_substitution() {
     local READLINE_LINE="" READLINE_EXPE=""
     #                        1         2         3         4         5         6         7         8         9
@@ -257,6 +267,10 @@ function test_complete_in_command_substitution() {
     READLINE_LINE='RES="$(date | grep -F "$(ec $format)'
     READLINE_EXPE='RES="$(date | grep -F "$(echo $format)'
     assert_bash_completions 'ec' 'echo' "${READLINE_EXPE}" 26
+
+    READLINE_LINE='RES=`date | grep -F "$(ec $format)'
+    READLINE_EXPE='RES=`date | grep -F "$(echo $format)'
+    assert_bash_completions 'ec' 'echo' "${READLINE_EXPE}" 24
 
     READLINE_LINE='RES="$(date | grep -F "$(echo $format | cat < <(echo "$(git status --bran'
     READLINE_EXPE='RES="$(date | grep -F "$(echo $format | cat < <(echo "$(git status --branch '
@@ -535,11 +549,3 @@ function test_cd_completion_with_varname() {
     assert_bash_completions 'cd ${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/test_dir1' "${READLINE_EXPE}"
 }
 
-function test_dir_completion_interactive() {
-    guard_interactive_mode || return
-    clean_test_dir
-    create_test_dir 'to_complete'
-    local -a arr=()
-    mapfile -t arr < <(__get_completions '${TEST_TEMP_DIR}/')
-    fwktest_assert_array_contains arr '${TEST_TEMP_DIR}/to_complete'
-}

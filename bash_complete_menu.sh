@@ -168,6 +168,10 @@ function __get_command_at_cursor() {
                 group_delim_stack+=( '((' )
                 (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
                 command_context=CTX_ARITHMETIC
+            elif [[ "${c}" == '(' && "${command_context}" == CTX_COMMAND ]]
+            then
+                group_delim_stack+=( '(' )
+                (( ++offset_index, cmd_offset[offset_index] = i + 1 ))
             elif [[ "${command_context}" == CTX_COMMAND ]]
             then
                 case "${c}" in
@@ -224,7 +228,7 @@ function __get_command_at_cursor() {
         for (( --j; j>0; --j ))
         do
             case "${group_delim_stack[j]}" in
-                '$('|'`'|';'|'&'|'|'|'${ '|'${|')
+                '$('|'`'|';'|'&'|'|'|'${ '|'${|'|'(')
                     command_parent_pos=${cmd_offset[j]}
                     break
                     ;;
