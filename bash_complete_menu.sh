@@ -224,7 +224,7 @@ function __get_command_at_cursor() {
         for (( --j; j>0; --j ))
         do
             case "${group_delim_stack[j]}" in
-                '$('|'`'|';'|'&'|'|')
+                '$('|'`'|';'|'&'|'|'|'${ '|'${|')
                     command_parent_pos=${cmd_offset[j]}
                     break
                     ;;
