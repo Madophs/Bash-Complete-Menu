@@ -265,8 +265,6 @@ function __get_completions() {
             COMPREPLY=( "$(compgen -d "${COMP_LINE}")" )
         elif (( ${#COMP_WORDS[@]} == 1 ))
         then
-            COMPREPLY=( "$(compgen -d)" )
-        else
             COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
             COMPREPLY=( "$(compgen -c -v "${COMP_WORDS[*]}")" )
         else
