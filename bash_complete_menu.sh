@@ -58,7 +58,7 @@ function __get_command_at_cursor() {
     local open_delim close_delim
 	local c n l
     local -A open_close_group_delim=(
-        ['$(']=')' ['${']='}' ['(']=')' ['<(']=')' ['`']='`'
+        ['$(']=')' ['${']='}' ['(']=')' ['<(']=')' ['`']='`' ['[[']=']]'
         ['"']='"' ["'"]="'" ['$']=' ' ["$'"]="'" ['$((']='))')
     command_at_cursor=""
     command_context=CTX_COMMAND
@@ -80,6 +80,7 @@ function __get_command_at_cursor() {
                         '$')   command_context=CTX_VAR_TYPE2   ;;
                         "'")   command_context=CTX_LITERAL_STR ;;
                         '"')   command_context=CTX_REGULAR_STR ;;
+                        "[[")  command_context=CTX_CONDITION   ;;
                         "$'")  command_context=CTX_ANSI_C_STR  ;;
                         '((')  command_context=CTX_ARITHMETIC  ;;
                         '$((') command_context=CTX_ARITHMETIC  ;;
@@ -93,8 +94,9 @@ function __get_command_at_cursor() {
 
         if [[ "${command_context}" == CTX_COMMAND ||
               "${command_context}" == CTX_REGULAR_STR ||
-              "${command_context}" == CTX_ANSI_C_STR ||
-              "${command_context}" == CTX_ARITHMETIC ]]
+              "${command_context}" == CTX_CONDITION ||
+              "${command_context}" == CTX_ARITHMETIC ||
+              "${command_context}" == CTX_ANSI_C_STR ]]
         then
             if [[ "${c}" == '\' ]]
             then
@@ -147,6 +149,11 @@ function __get_command_at_cursor() {
                 group_delim_stack+=( '<(' )
                 (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
                 command_context=CTX_COMMAND
+            elif [[ "${c}" ==  "[" && "${n}" == "[" ]]
+            then
+                group_delim_stack+=( '[[' )
+                (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                command_context=CTX_CONDITION
             elif [[ "${c}" ==  "(" && "${n}" == "(" && "${command_context}" == CTX_COMMAND ]]
             then
                 group_delim_stack+=( '((' )
@@ -166,6 +173,9 @@ function __get_command_at_cursor() {
                     '+'|'-'|'*'|'/'|'('|')'|'%'|'='|'<'|'>'|'&'|'|'|'^'|'!'|'~'|'?'|':'|',')
                         (( cmd_offset[offset_index] = i + 1 )) ;;
                 esac
+            elif [[ "${c}" == ' ' && "${command_context}" == CTX_CONDITION ]]
+            then
+                (( cmd_offset[offset_index] = i + 1 ))
             fi
         elif [[ "${command_context}" == CTX_VAR_TYPE2 ]]
         then
@@ -179,6 +189,7 @@ function __get_command_at_cursor() {
                         '$')   command_context=CTX_VAR_TYPE2   ;;
                         "'")   command_context=CTX_LITERAL_STR ;;
                         '"')   command_context=CTX_REGULAR_STR ;;
+                        "[[")  command_context=CTX_CONDITION   ;;
                         "$'")  command_context=CTX_ANSI_C_STR  ;;
                         '((')  command_context=CTX_ARITHMETIC  ;;
                         '$((') command_context=CTX_ARITHMETIC  ;;
@@ -271,6 +282,9 @@ function __get_completions() {
                 ;;
             CTX_VAR_TYPE*|CTX_ARITHMETIC)
                 COMPREPLY=( $(compgen -v "${COMP_LINE}") )
+                ;;
+            CTX_CONDITION)
+                COMPREPLY=( $(compgen -f "${COMP_LINE}") )
                 ;;
         esac
     fi

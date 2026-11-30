@@ -255,6 +255,38 @@ function test_arithmetic_expressions() {
     assert_bash_completions '' 'MAX_VALUE' "${READLINE_EXPE}" 13 CTX_ARITHMETIC
 }
 
+# Note: bug or feature, I don't care is nice get autocompletion inside quoted [[ ]]
+function test_condition_expressions() {
+    local READLINE_LINE="" READLINE_EXPE=""
+    #                        1         2         3         4         5         6         7         8         9
+    #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
+    create_test_file "condition"{1..3}.txt
+    local -i BASH_MIN_VERSION=5
+    pushd "${TEST_TEMP_DIR}" &> /dev/null
+
+    READLINE_LINE='[[ -d '
+    READLINE_EXPE='[[ -d condition3.txt'
+    assert_bash_completions '' 'condition3.txt' "${READLINE_EXPE}" '' CTX_CONDITION
+
+    READLINE_LINE='"[[ -d  ]]"'
+    READLINE_EXPE='"[[ -d condition2.txt ]]"'
+    assert_bash_completions '' 'condition2.txt' "${READLINE_EXPE}" 7 CTX_CONDITION
+
+    READLINE_LINE='"[[ $BAS -le "${BASH_VERSINFO} ]]"'
+    READLINE_EXPE='"[[ $BASH_MIN_VERSION -le "${BASH_VERSINFO} ]]"'
+    assert_bash_completions 'BAS' 'BASH_MIN_VERSION' "${READLINE_EXPE}" 8 CTX_VAR_TYPE2
+
+    READLINE_LINE='"[[ $BASH_MIN_VERSION -le "${BASH_VERS" ]]"'
+    READLINE_EXPE='"[[ $BASH_MIN_VERSION -le "${BASH_VERSINFO}" ]]"'
+    assert_bash_completions 'BASH_VERS' 'BASH_VERSINFO' "${READLINE_EXPE}" 38 CTX_VAR_TYPE1
+
+    READLINE_LINE='"[[ $BASH_MIN_VERSION -le "${BASH_VERSINFO}" && (-d ) ]]"'
+    READLINE_EXPE='"[[ $BASH_MIN_VERSION -le "${BASH_VERSINFO}" && (-d condition1.txt) ]]"'
+    assert_bash_completions '' 'condition1.txt' "${READLINE_EXPE}" 52 CTX_CONDITION
+
+    popd &> /dev/null
+}
+
 function test_complete_in_process_substitution() {
     local READLINE_LINE="" READLINE_EXPE=""
     #                        1         2         3         4         5         6         7         8         9
