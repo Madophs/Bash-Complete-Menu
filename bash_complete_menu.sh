@@ -59,7 +59,7 @@ function __get_command_at_cursor() {
 	local c n l
     local -A open_close_group_delim=(
         ['$(']=')' ['${']='}' ['(']=')' ['<(']=')' ['`']='`' ['[[']=']]'
-        ['"']='"' ["'"]="'" ['$']=' ' ["$'"]="'" ['$((']='))')
+        ['"']='"' ["'"]="'" ['$']=' ' ["$'"]="'" ['$((']='))' ['${ ']='}' ['${|']='}')
     command_at_cursor=""
     command_context=CTX_COMMAND
     for (( i=0; i<cpos; ++i ))
@@ -116,9 +116,18 @@ function __get_command_at_cursor() {
                     command_context=CTX_COMMAND
                 elif [[ "${n}" == "{" ]]
                 then
-                    group_delim_stack+=( '${' )
-                    (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
-                    command_context=CTX_VAR_TYPE1
+                    case "${l}" in
+                        ' '|'|')
+                            group_delim_stack+=( "\${${l}" )
+                            (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                            command_context=CTX_COMMAND
+                            ;;
+                        *)
+                            group_delim_stack+=( '${' )
+                            (( ++offset_index, ++i, cmd_offset[offset_index] = i + 1 ))
+                            command_context=CTX_VAR_TYPE1
+                            ;;
+                    esac
                 elif [[ "${n}" == "'" ]]
                 then
                     group_delim_stack+=( "$'" )

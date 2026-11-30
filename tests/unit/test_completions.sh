@@ -221,6 +221,31 @@ function test_command_after_pipe() {
     assert_bash_completions 'le' 'less' "${READLINE_EXPE}" 34
 }
 
+function test_command_substitution_bash_5.3() {
+    local READLINE_LINE="" READLINE_EXPE=""
+    #                        1         2         3         4         5         6         7         8         9
+    #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
+    READLINE_LINE='current_date=${ d'
+    READLINE_EXPE='current_date=${ date'
+    assert_bash_completions 'd' 'date' "${READLINE_EXPE}"
+
+    READLINE_LINE='current_date=${ date | gre ; }'
+    READLINE_EXPE='current_date=${ date | grep ; }'
+    assert_bash_completions 'gre' 'grep' "${READLINE_EXPE}" 26
+
+    READLINE_LINE='current_date=${ grep "pattern"  ; }'
+    READLINE_EXPE='current_date=${ grep "pattern" test_completions.sh ; }'
+    assert_bash_completions 'grep "pattern" ' 'test_completions.sh' "${READLINE_EXPE}" 31
+
+    READLINE_LINE='current_date=${| d ; REPLY=hoy; }'
+    READLINE_EXPE='current_date=${| date ; REPLY=hoy; }'
+    assert_bash_completions 'd' 'date' "${READLINE_EXPE}" 18
+
+    READLINE_LINE='current_date=${|d ; REPLY=hoy; }'
+    READLINE_EXPE='current_date=${|date ; REPLY=hoy; }'
+    assert_bash_completions 'd' 'date' "${READLINE_EXPE}" 17
+}
+
 function test_complete_in_command_substitution() {
     local READLINE_LINE="" READLINE_EXPE=""
     #                        1         2         3         4         5         6         7         8         9
