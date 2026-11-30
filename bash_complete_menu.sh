@@ -67,7 +67,7 @@ function __get_command_at_cursor() {
         c=${cmdline:i:1}
         n=${cmdline:i+1:1}
         case "${c}" in
-            '"'|")"|'}'|"'"|'`')
+            '"'|")"|'}'|"'"|'`'|']')
                 open_delim="${group_delim_stack[-1]}"
                 close_delim="${open_close_group_delim[${open_delim}]}"
                 if [[ "${c}" == "${close_delim}" || "${c}${n}" == "${close_delim}" ]]
