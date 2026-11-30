@@ -61,7 +61,7 @@ function assert_bash_completions() {
     then
         fwktest_assert_string_equals "${command_context}" "${expected_command_context}"
     fi
-    if (( ${#complist[@]} > 0 ))
+    if [[ "${expected_value_in_completions}" != '' ]]
     then
         __insert_completion_into_readline
     fi
