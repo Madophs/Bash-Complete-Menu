@@ -514,7 +514,8 @@ function bash_complete_menu() {
     # Useful margin to manipulate cursor downwards motion (\n or \e[B)
     # as they don't have any affect if bottom lines are already reached
     local -i BOTTOM_PADDING=1
-    local -r user_prompt="$( echo -ne "${PS1@P}" | tail -n 1)"
+    local user_prompt="${PS1@P}"
+    user_prompt=${user_prompt##*$'\n'}
 
     local -i complist_size=0
     local -i start_index=0 end_index=0
