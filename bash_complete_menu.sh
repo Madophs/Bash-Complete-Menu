@@ -244,6 +244,7 @@ function __get_completions() {
             COMP_WORDS+=('')
         fi
         (( ${#COMP_WORDS[@]} == 0 )) && COMP_WORDS+=('')
+        # COMP_CWORD is supposed to hold the word's index where the cursor is at instead of words' count (bash docs are awful)
         COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
 
         local first_arg=${COMP_WORDS[0]}
@@ -259,12 +260,18 @@ function __get_completions() {
         then
             COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
             ${completion} 2> /dev/null
-        elif [[ -z "${first_arg}" ]]
+        elif [[ "${COMP_LINE}" == '' ]]
+        then
+            COMPREPLY=( "$(compgen -d "${COMP_LINE}")" )
+        elif (( ${#COMP_WORDS[@]} == 1 ))
         then
             COMPREPLY=( "$(compgen -d)" )
         else
             COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
             COMPREPLY=( "$(compgen -c -v "${COMP_WORDS[*]}")" )
+        else
+            COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
+            COMPREPLY=( "$(compgen -f "${COMP_WORDS[-1]}")" )
         fi
     else
         IFS=$'\n'

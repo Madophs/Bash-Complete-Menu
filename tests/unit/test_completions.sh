@@ -90,9 +90,22 @@ function test_single_command_completion() {
 
 function test_single_command_completion_with_params() {
     local READLINE_LINE="" READLINE_EXPE=""
+    create_test_file "file.txt" "grep.txt"
+    pushd "${TEST_TEMP_DIR}" &> /dev/null
+
     READLINE_LINE='git sta'
     READLINE_EXPE='git status '
     assert_bash_completions 'git sta' 'status ' "${READLINE_EXPE}"
+
+    READLINE_LINE="grep 'pattern' -- "
+    READLINE_EXPE="grep 'pattern' -- grep.txt"
+    assert_bash_completions "grep 'pattern' -- " "grep.txt" "${READLINE_EXPE}"
+
+    READLINE_LINE="[ -d file.t"
+    READLINE_EXPE="[ -d file.txt"
+    assert_bash_completions "[ -d file.t" "file.txt" "${READLINE_EXPE}" '' CTX_COMMAND
+
+    popd &> /dev/null
 }
 
 function test_complete_varname() {
