@@ -21,33 +21,6 @@ then
     }
 fi
 
-function __get_cursor_position() {
-    local -n crow_ref=${1}
-    local -n ccol_ref=${2}
-
-    # Save current terminal settings and set raw mode, no echo
-    exec 3<&0 < /dev/tty
-    local old_stty="$(stty -g)"
-    stty raw -echo min 0
-
-    # Request cursor position (ESC[6n)
-    printf "\e[6n" > /dev/tty
-
-    # Read the response from the terminal: ESC[row;columnR
-    local -a pos=()
-    IFS=';' read -d 'R' -ra pos
-
-    # Restore stty input
-    exec 0<&3 3<&-
-
-    # Restore terminal settings
-    stty "${old_stty}"
-
-    # Extract row and column, adjusting for 0-based indexing if needed (terminal is 1-based)
-    crow_ref=${pos[0]:2} # Strip the leading "ESC["
-    ccol_ref=${pos[1]}
-}
-
 # TODO: test cases agains '\''
 # TODO: test cases for ``
 # TODO: implement support $(( )) (( )) ${ cmd;} ${| cmd;} [[ ]]
@@ -573,8 +546,12 @@ function __compute_col_width() {
 function bash_complete_menu() {
     trap 'trap - SIGINT; is_job_done=1; return' SIGINT
 
-    local -i crow=0 ccol=0
-    __get_cursor_position crow ccol
+    # Get cursor row position
+    local -i crow=0
+    local -a cpos=()
+    printf $'\e[6n' > /dev/tty
+    IFS=';' read -r -s -d 'R' -a pos < /dev/tty
+    crow=${pos[0]:2}
 
     # Create some space if we're at the very bottom
     # scroll down to create space, them move cursor up
