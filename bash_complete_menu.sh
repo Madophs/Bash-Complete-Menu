@@ -582,6 +582,7 @@ function bash_complete_menu() {
             #__compute_col_width
             col_width=$(printf '%s\n' "${complist[@]}" | wc -L)
             col_width+=2
+            complist_index=0 start_index=0 end_index=0
             are_completions_updated=1
         fi
 
