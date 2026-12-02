@@ -448,17 +448,16 @@ function __print_completions() {
         fi
     fi
 
-    local buffer=$'\e[K' chunk=""
-    local -a buffer_cmdline_params=()
     #           \n & CLEAR_LINE,   INVERT           INVERT_CLEAR
     local -a a1=('' $'\n\e[K') a2=('' $'\e[7m') a3=('' $'\e[27m')
     local -ir cpi=complist_index nc=num_cols
     local -i items=$((end_index - start_index)) w=$(( col_width + cols_padding ))
-    local -i i=j=start_index c=0
+    local -i i=j=start_index c=0 b=1
+    local -a buffer=($'\e[K') buffer_cmdline_params=()
 
     if (( BASH_COMP_OUTPUT_BUFFERING ))
     then
-        buffer_cmdline_params=(-v chunk)
+        buffer_cmdline_params=(-v 'buffer[b++]')
     else
         printf $'\e[K'
     fi
@@ -471,64 +470,49 @@ function __print_completions() {
 
     # Print new line,    Location to print (col * width) | Is selected then invert and increment
     #"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"
-    while (( items ))
+    while (( items > 15 ))
     do
-        if (( items > 31 ))
-        then
-            printf "${buffer_cmdline_params[@]}" \
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+        printf "${buffer_cmdline_params[@]}" \
 "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
 "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
 "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
 "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
-            (( items-=32 ))
-        elif (( items > 15 ))
-        then
-            printf "${buffer_cmdline_params[@]}" \
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
-            (( items-=16 ))
-        elif (( items > 7 ))
-        then
-            printf "${buffer_cmdline_params[@]}" \
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
-            (( items-=8 ))
-        elif (( items > 3 ))
-        then
-            printf "${buffer_cmdline_params[@]}" \
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
-                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
-            (( items-=4 ))
-        elif (( items > 1 ))
-        then
-            printf "${buffer_cmdline_params[@]}" \
-                "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-                "${complist[j++]}" "${complist[j++]}"
-            (( items-=2 ))
-        else
-            printf "${buffer_cmdline_params[@]}" \
-                "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" "${complist[j++]}"
-            (( --items ))
-        fi
-        buffer+=${chunk}
+            "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
+            "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
+        (( items-=16 ))
     done
+
+    if (( items & 8 ))
+    then
+        printf "${buffer_cmdline_params[@]}" \
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+            "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
+    fi
+
+    if (( items & 4 ))
+    then
+        printf "${buffer_cmdline_params[@]}" \
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+            "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
+    fi
+
+    if (( items & 2 ))
+    then
+        printf "${buffer_cmdline_params[@]}" \
+            "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+            "${complist[j++]}" "${complist[j++]}"
+    fi
+
+    if (( items & 1 ))
+    then
+        printf "${buffer_cmdline_params[@]}" "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" "${complist[j++]}"
+    fi
 
     if (( BASH_COMP_OUTPUT_BUFFERING ))
     then
-        printf "%s" "${buffer}"
+        local IFS=''
+        printf "%s" "${buffer[*]}"
     fi
 }
 
