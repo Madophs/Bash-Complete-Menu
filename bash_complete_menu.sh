@@ -6,10 +6,13 @@ __CLEAR_LINE='\e[K'
 __CLEAR_2BOTTOM_SCREEN='\e[0J'
 __SAVE_CURSOR='\e7'
 __RESTORE_CURSOR='\e8'
-__INVERT='\e[7m'
-__INVERT_BLK='\e[27m'
 
+: "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
+: "${BASH_COMP_OUTPUT_BUFFERING:=1}"        # Buffering prevents flickering and tearing on low-end PCs or certain terminals
+
+declare -g -i BASH_COMP_OUTPUT_BUFFERING
 declare -g -i __BASH_COMPLETION_AVAIL=1
+
 # load bash-completion if necessary
 if ! declare -F _completion_loader &> /dev/null;
 then
@@ -17,8 +20,6 @@ then
         __BASH_COMPLETION_AVAIL=0
     }
 fi
-
-: "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
 
 function __get_cursor_position() {
     local -n crow_ref=${1}
@@ -417,8 +418,8 @@ function __input_handling() {
     esac
 }
 
-function __print_suggestions() {
-    num_cols=$(( COLUMNS / col_width ))
+function __print_completions() {
+    (( num_cols = COLUMNS / col_width ))
     num_rows=$(( complist_size / num_cols ))
     scroll_slice=$(( num_rows / 2 ))
     (( (complist_size % num_cols) != 0 )) && num_rows+=1 # Round up
@@ -474,20 +475,88 @@ function __print_suggestions() {
         fi
     fi
 
-    local -i i=0 j=0
-    for (( i=start_index; i<end_index; i+=num_cols ))
+    local buffer=$'\e[K' chunk=""
+    local -a buffer_cmdline_params=()
+    #           \n & CLEAR_LINE,   INVERT           INVERT_CLEAR
+    local -a a1=('' $'\n\e[K') a2=('' $'\e[7m') a3=('' $'\e[27m')
+    local -ir cpi=complist_index nc=num_cols
+    local -i items=$((end_index - start_index)) w=$(( col_width + cols_padding ))
+    local -i i=j=start_index c=0
+
+    if (( BASH_COMP_OUTPUT_BUFFERING ))
+    then
+        buffer_cmdline_params=(-v chunk)
+    else
+        printf $'\e[K'
+    fi
+
+    # Looks heavy but is simple, we know that Bash is slow, printing in small chunks is slow as
+    # well. With this approach I tried to solve these main issues: multibyte chars (áéíóú hablo Español)
+    # slow Bash's array (double linked lists) and if statement to check for the selected item, all in one go.
+    # I designed this algorithm by myself and did a lot benchmark on old PCs and modern ones so far seems
+    # the most stable and fast compared to my previous attempts, may not be good looking but works.
+
+    # Print new line,    Location to print (col * width) | Is selected then invert and increment
+    #"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"
+    while (( items ))
     do
-        for (( j=i; j<end_index && j<(i+num_cols); ++j ))
-        do
-            if (( complist_index == j ))
-            then
-                printf "${__INVERT}%-$((col_width+cols_padding))s${__INVERT_BLK}" "${complist[j]}"
-            else
-                printf "%-$((col_width+cols_padding))s" "${complist[j]}"
-            fi
-        done
-        (( j+num_cols > end_index )) && echo -ne "\n${__CLEAR_LINE}" || echo
+        if (( items > 31 ))
+        then
+            printf "${buffer_cmdline_params[@]}" \
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
+            (( items-=32 ))
+        elif (( items > 15 ))
+        then
+            printf "${buffer_cmdline_params[@]}" \
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
+            (( items-=16 ))
+        elif (( items > 7 ))
+        then
+            printf "${buffer_cmdline_params[@]}" \
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
+            (( items-=8 ))
+        elif (( items > 3 ))
+        then
+            printf "${buffer_cmdline_params[@]}" \
+"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+                "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
+            (( items-=4 ))
+        elif (( items > 1 ))
+        then
+            printf "${buffer_cmdline_params[@]}" \
+                "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+                "${complist[j++]}" "${complist[j++]}"
+            (( items-=2 ))
+        else
+            printf "${buffer_cmdline_params[@]}" \
+                "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" "${complist[j++]}"
+            (( --items ))
+        fi
+        buffer+=${chunk}
     done
+
+    if (( BASH_COMP_OUTPUT_BUFFERING ))
+    then
+        printf "%s" "${buffer}"
+    fi
 }
 
 function __compute_col_width() {
