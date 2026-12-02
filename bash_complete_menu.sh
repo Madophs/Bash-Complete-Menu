@@ -550,8 +550,8 @@ function bash_complete_menu() {
     local -i crow=0
     local -a cpos=()
     printf $'\e[6n' > /dev/tty
-    IFS=';' read -r -s -d 'R' -a pos < /dev/tty
-    crow=${pos[0]:2}
+    IFS=';' read -r -s -d 'R' -a cpos < /dev/tty
+    crow=${cpos[0]:2}
 
     # Create some space if we're at the very bottom
     # scroll down to create space, them move cursor up
