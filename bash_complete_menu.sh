@@ -627,7 +627,7 @@ function bash_complete_menu() {
         fi
 
         echo -e "${__SAVE_CURSOR}${user_prompt}${READLINE_LINE}"
-        __print_suggestions
+        __print_completions
         __input_handling
         echo -ne "${__RESTORE_CURSOR}"
     done
