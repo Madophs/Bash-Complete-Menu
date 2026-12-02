@@ -22,8 +22,6 @@ then
 fi
 
 # TODO: test cases agains '\''
-# TODO: test cases for ``
-# TODO: implement support $(( )) (( )) ${ cmd;} ${| cmd;} [[ ]]
 function __get_command_at_cursor() {
     local -r cmdline=${1}
     local -i cpos=${2:-${#cmdline}}
