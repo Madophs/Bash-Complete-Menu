@@ -3,9 +3,10 @@
 __NOCURSOR='\e[?25l'            ## Make cursor invisible
 __SHOWCURSOR='\e[?25h'          ## Make cursor visible
 __CLEAR_LINE='\e[K'
-__CLEAR_2BOTTOM_SCREEN='\e[0J'
+__CLEAR_SCREEN_TO_BOTTOM='\e[0J'
 __SAVE_CURSOR='\e7'
 __RESTORE_CURSOR='\e8'
+__DELETE_CHAR_AHEAD=$'\e[1P'
 
 : "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
 : "${BASH_COMP_OUTPUT_BUFFERING:=1}"        # Buffering prevents flickering and tearing on low-end PCs or certain terminals
@@ -289,7 +290,7 @@ function __get_completions() {
 }
 
 function __insert_completion_into_readline() {
-    local completion="${complist[${complist_index}]}"
+    local completion="${complist[complist_index]}"
     [[ -z "${completion}" || "${completion}" == '' ]] && return
 
     local -i i=$((READLINE_POINT-1))
@@ -369,19 +370,17 @@ function __input_handling() {
             is_job_done=1
             ;;
         $'\x7f'|$'\b') # backspace
-            READLINE_LINE="${READLINE_LINE:0:$((READLINE_POINT-1))}${READLINE_LINE:$((READLINE_POINT))}"
-            READLINE_POINT=$(( READLINE_POINT - 1))
-            are_completions_updated=0
-            if (( READLINE_POINT <= 0 ))
+            READLINE_LINE=${READLINE_LINE:0:READLINE_POINT-1}${READLINE_LINE:READLINE_POINT}
+            is_completion_update_needed=1
+            if (( --READLINE_POINT <= 0 ))
             then
                 # we deleted the entire command no need for more completions
                 is_job_done=1
             fi
             ;;
         [a-zA-Z0-9_/\.]) # add user input to readline
-            READLINE_LINE="${READLINE_LINE:0:${READLINE_POINT}}${key}${READLINE_LINE:${READLINE_POINT}}"
-            READLINE_POINT=$(( READLINE_POINT + 1))
-            are_completions_updated=0
+            READLINE_LINE=${READLINE_LINE:0:READLINE_POINT}${key}${READLINE_LINE:READLINE_POINT}
+            (( ++READLINE_POINT, is_completion_update_needed=1 ))
             ;;
         ""|' ')
             __insert_completion_into_readline
@@ -512,6 +511,13 @@ function __print_completions() {
         local IFS=''
         printf "%s" "${buffer[*]}"
     fi
+
+    if (( num_rows != num_rows_prev ))
+    then
+        echo -ne "${__CLEAR_SCREEN_TO_BOTTOM}"
+        num_rows_prev=num_rows
+    fi
+    clock_end
 }
 
 function __compute_col_width() {
@@ -526,6 +532,9 @@ function __compute_col_width() {
 }
 
 function bash_complete_menu() {
+    local user_prompt="${PS1@P}"
+    user_prompt=${user_prompt##*$'\n'}
+    echo -ne "${user_prompt}${READLINE_LINE}"$'\e[1G'"${__NOCURSOR}"
     trap 'trap - SIGINT; is_job_done=1; return' SIGINT
 
     # Get cursor row position
@@ -542,12 +551,10 @@ function bash_complete_menu() {
     # Useful margin to manipulate cursor downwards motion (\n or \e[B)
     # as they don't have any affect if bottom lines are already reached
     local -i BOTTOM_PADDING=1
-    local user_prompt="${PS1@P}"
-    user_prompt=${user_prompt##*$'\n'}
 
     local -i complist_size=0
     local -i start_index=0 end_index=0
-    local -i num_rows=0 num_cols=0 col_width=0
+    local -i num_rows=0 num_rows_prev=0 num_cols=0 col_width=0
     local -i scroll_slice=0
 
     # cursor reposition only need once if required
@@ -555,22 +562,19 @@ function bash_complete_menu() {
     local -i complist_index=0
     local -i is_job_done=0
 
-    local -i are_completions_updated=0
+    local -i is_completion_update_needed=1
     local command_at_cursor="" command_context=""
     local -i command_at_cursor_pos=0 command_parent_pos=0
     local -a complist=()
-    echo -ne "${__NOCURSOR}"
     local IFS=$'\n'
     while (( is_job_done == 0 ))
     do
-        if (( ! are_completions_updated ))
+        if (( is_completion_update_needed ))
         then
-            echo -ne "${__CLEAR_LINE}${__CLEAR_2BOTTOM_SCREEN}"
-
             __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
             __get_completions "${command_at_cursor}"
             complist_size=${#complist[@]}
-            [[ ${complist_size} == 0 || "${complist[*]}" == "''" ]] && break
+            [[ ${complist_size} -eq 0 || "${complist[0]}" == "" ]] && break
 
             # In a single result case, append it to user input and leave
             if (( complist_size == 1 ))
@@ -583,16 +587,15 @@ function bash_complete_menu() {
             col_width=$(printf '%s\n' "${complist[@]}" | wc -L)
             col_width+=2
             complist_index=0 start_index=0 end_index=0
-            are_completions_updated=1
+            is_completion_update_needed=0
         fi
 
-        echo -e "${__SAVE_CURSOR}${user_prompt}${READLINE_LINE}"
+        echo -e "${__SAVE_CURSOR}${user_prompt}${READLINE_LINE}${__DELETE_CHAR_AHEAD}"
         __print_completions
         __input_handling
         echo -ne "${__RESTORE_CURSOR}"
     done
-    echo -ne "${__SHOWCURSOR}${__CLEAR_LINE}${__CLEAR_2BOTTOM_SCREEN}"
-    IFS=$' \t\n'
+    echo -ne "${__SHOWCURSOR}${__CLEAR_SCREEN_TO_BOTTOM}"
     trap - SIGINT
 }
 
