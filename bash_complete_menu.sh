@@ -322,7 +322,7 @@ function __insert_completion_into_readline() {
 }
 
 function __input_handling() {
-    # Read a single character
+    (( is_job_done )) && return
     local IFS=
     local key key2
     read -r -s -n 1 key
@@ -389,7 +389,7 @@ function __input_handling() {
 }
 
 function __print_completions() {
-    (( num_cols = COLUMNS / col_width ))
+    (( num_cols = COLUMNS / col_width )) || kill -s SIGINT ${BASHPID} # No space to print
     num_rows=$(( complist_size / num_cols ))
     scroll_slice=$(( num_rows / 2 ))
     (( (complist_size % num_cols) != 0 )) && num_rows+=1 # Round up
@@ -534,7 +534,12 @@ function bash_complete_menu() {
     local user_prompt="${PS1@P}"
     user_prompt=${user_prompt##*$'\n'}
     echo -ne "${user_prompt}${READLINE_LINE}"$'\e[1G'"${__NOCURSOR}"
+
     trap 'trap - SIGINT; is_job_done=1; return' SIGINT
+
+    # Useful margin to manipulate cursor downwards motion (\n or \e[B)
+    # as they don't have any affect if bottom lines are already reached
+    local -ir BOTTOM_PADDING=1 MIN_LINES=10
 
     # Get cursor row position
     local -i crow=0
@@ -543,13 +548,15 @@ function bash_complete_menu() {
     IFS=';' read -r -s -d 'R' -a cpos < /dev/tty
     crow=${cpos[0]:2}
 
+    if (( LINES < MIN_LINES ))
+    then
+        echo -ne "${__SHOWCURSOR}"
+        return
+    fi
     # Create some space if we're at the very bottom
     # scroll down to create space, them move cursor up
     (( crow == LINES )) && printf "\e[1S\e[1A"
 
-    # Useful margin to manipulate cursor downwards motion (\n or \e[B)
-    # as they don't have any affect if bottom lines are already reached
-    local -i BOTTOM_PADDING=1
 
     local -i complist_size=0
     local -i start_index=0 end_index=0
