@@ -325,7 +325,7 @@ function __input_handling() {
     (( is_job_done )) && return
     local IFS=
     local key key2
-    read -r -s -n 1 key
+    read -r -s -d '' -n 1 -t 0.1 key
     # Capture trailing characters (arrow keys/Home/End)
     if [[ "${key}" == $'\e' ]]
     then
@@ -382,7 +382,7 @@ function __input_handling() {
             READLINE_LINE=${READLINE_LINE:0:READLINE_POINT}${key}${READLINE_LINE:READLINE_POINT}
             (( ++READLINE_POINT, is_completion_update_needed=1 ))
             ;;
-        ""|' ')
+        $'\x0a'|$'\x0d'|' ')
             __insert_completion_into_readline
             ;;
     esac
