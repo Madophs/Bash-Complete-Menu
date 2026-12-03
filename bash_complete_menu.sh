@@ -517,7 +517,6 @@ function __print_completions() {
         echo -ne "${__CLEAR_SCREEN_TO_BOTTOM}"
         num_rows_prev=num_rows
     fi
-    clock_end
 }
 
 function __compute_col_width() {
