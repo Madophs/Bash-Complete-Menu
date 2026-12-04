@@ -6,6 +6,7 @@ __CLEAR_LINE='\e[K'
 __CLEAR_SCREEN_TO_BOTTOM='\e[0J'
 __SAVE_CURSOR='\e7'
 __RESTORE_CURSOR='\e8'
+__DELETE_CHAR_AHEAD=$'\e[1P'
 
 : "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
 : "${BASH_COMP_OUTPUT_BUFFERING:=1}"        # Buffering prevents flickering and tearing on low-end PCs or certain terminals
@@ -332,19 +333,6 @@ function __input_handling() {
         key+=${key2}
     fi
     case "${key}" in
-        '')
-            local -a winsize=()
-            printf $'\e[999;999H\e[6n\e8' > /dev/tty
-            IFS=';' read -r -s -d 'R' -a winsize < /dev/tty
-            local -i new_lines=${winsize[0]:2} new_cols=${winsize[1]}
-            if (( new_lines > 0 && new_cols > 0 && (new_lines != tlines || new_cols != tcolumns) ))
-            then
-                (( tlines = LINES =new_lines ))
-                (( tcolumns = COLUMNS= new_cols ))
-                (( is_cursor_repositioned=0, is_repaint_required=1 ))
-            fi
-            return
-            ;;
         $'\e[A') # Move Up
             complist_index=$(( complist_index - num_cols ))
             if (( complist_index < 0 ))
@@ -398,12 +386,9 @@ function __input_handling() {
             __insert_completion_into_readline
             ;;
     esac
-    is_repaint_required=1
 }
 
 function __print_completions() {
-    (( ! is_repaint_required )) && return
-
     (( num_cols = COLUMNS / col_width )) || kill -s SIGINT ${BASHPID} # No space to print
     num_rows=$(( complist_size / num_cols ))
     scroll_slice=$(( num_rows / 2 ))
@@ -532,8 +517,6 @@ function __print_completions() {
         echo -ne "${__CLEAR_SCREEN_TO_BOTTOM}"
         num_rows_prev=num_rows
     fi
-
-    is_repaint_required=0
 }
 
 function __compute_col_width() {
@@ -561,9 +544,8 @@ function bash_complete_menu() {
     # Get cursor row position
     local -i crow=0
     local -a cpos=()
-    local IFS=';'
     printf $'\e[6n' > /dev/tty
-    read -r -s -d 'R' -a cpos < /dev/tty
+    IFS=';' read -r -s -d 'R' -a cpos < /dev/tty
     crow=${cpos[0]:2}
 
     if (( LINES < MIN_LINES ))
@@ -575,7 +557,6 @@ function bash_complete_menu() {
     # scroll down to create space, them move cursor up
     (( crow == LINES )) && printf "\e[1S\e[1A"
 
-    local -i tlines=${LINES} tcolumns=${COLUMNS}
 
     local -i complist_size=0
     local -i start_index=0 end_index=0
@@ -587,12 +568,11 @@ function bash_complete_menu() {
     local -i complist_index=0
     local -i is_job_done=0
 
-    local -i is_repaint_required=0
     local -i is_completion_update_needed=1
     local command_at_cursor="" command_context=""
     local -i command_at_cursor_pos=0 command_parent_pos=0
     local -a complist=()
-    IFS=$'\n'
+    local IFS=$'\n'
     while (( is_job_done == 0 ))
     do
         if (( is_completion_update_needed ))
@@ -614,10 +594,9 @@ function bash_complete_menu() {
             col_width+=2
             complist_index=0 start_index=0 end_index=0
             is_completion_update_needed=0
-            is_repaint_required=1
         fi
 
-        echo -e "${__SAVE_CURSOR}${user_prompt}${READLINE_LINE}${__CLEAR_LINE}"
+        echo -e "${__SAVE_CURSOR}${user_prompt}${READLINE_LINE}${__DELETE_CHAR_AHEAD}"
         __print_completions
         __input_handling
         echo -ne "${__RESTORE_CURSOR}"
