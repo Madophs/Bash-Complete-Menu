@@ -280,17 +280,11 @@ function __get_completions() {
         esac
     fi
 
-    if [[ "${command_context}" == CTX_REGULAR_STR ]]
-    then
-        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u)
-    else
-        # current command is not quoted ∴ escape spaces
-        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u | sed 's/\([^\]\) \([^ .]\)/\1\\ \2/g')
-    fi
+    mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u)
 }
 
 function __insert_completion_into_readline() {
-    local completion="${complist[complist_index]}"
+    local completion=${complist[complist_index]}
     [[ -z "${completion}" || "${completion}" == '' ]] && return
 
     local -i i=$((READLINE_POINT-1))
@@ -303,21 +297,25 @@ function __insert_completion_into_readline() {
 
     for (( ; i>=command_at_cursor_pos; i-=1 ))
     do
-        [[ "${READLINE_LINE:${i}:1}" == " "  && "${READLINE_LINE:$(( i -1 )):1}" != '\' ]] && break
-        [[ "${READLINE_LINE:${i}:1}" == "=" ]] && break
+        [[ "${READLINE_LINE:i:1}" == " "  && "${READLINE_LINE:i-1:1}" != '\' ]] && break
+        [[ "${READLINE_LINE:i:1}" == "=" ]] && break
     done
 
-    if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:${command_at_cursor_pos_end}:1}" != '}' ]]
+    if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:command_at_cursor_pos_end:1}" != '}' ]]
     then
         completion+="}"
+    elif [[ "${command_context}" != CTX_REGULAR_STR && "${completion: -1}" != ' ' ]]
+    then
+        completion=${completion//\\ / }
+        completion=${completion// /\\ }
     fi
 
     if [[ "${completion: -1}" == ' ' && "${READLINE_LINE:command_at_cursor_pos_end:1}" == ' ' ]]
     then
         (( ++command_at_cursor_pos_end ))
     fi
-    READLINE_LINE="${READLINE_LINE:0:$((i+1))}${completion}${READLINE_LINE:${command_at_cursor_pos_end}}"
-    READLINE_POINT=$(( i + 1 + ${#completion} ))
+    READLINE_LINE=${READLINE_LINE:0:i+1}${completion}${READLINE_LINE:command_at_cursor_pos_end}
+    (( READLINE_POINT = i + 1 + ${#completion} ))
     is_job_done=1
 }
 

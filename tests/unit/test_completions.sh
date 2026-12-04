@@ -18,7 +18,7 @@ function test_cd_completion() {
 
     READLINE_LINE="cd ${TEST_TEMP_DIR}/"
     READLINE_EXPE="cd ${TEST_TEMP_DIR}/test\\ dir2"
-    assert_bash_completions "cd ${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test\\ dir2" "${READLINE_EXPE}"
+    assert_bash_completions "cd ${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test dir2" "${READLINE_EXPE}"
 
     READLINE_LINE="cd \"${TEST_TEMP_DIR}/"
     READLINE_EXPE="cd \"${TEST_TEMP_DIR}/test dir2"
@@ -58,7 +58,7 @@ function test_cd_dir_backspace_completion() {
 }
 
 function test_cd_dir_backspace_in_the_middle_completion() {
-    pushd "${TEST_TEMP_DIR}" &> /dev/null || { echo "Failed to pushd \${TEST_TEMP_DIR}"; exit 1; }
+    pushd "${TEST_TEMP_DIR}" &> /dev/null
     clean_test_dir
     create_test_dir 'mega'{0..2}
     create_test_dir 'mga'{0..2}
@@ -76,7 +76,7 @@ function test_cd_dir_backspace_in_the_middle_completion() {
     __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${READLINE_LINE}" "cd mg"
     fwktest_assert_string_equals "${complist[*]}" "mga0 mga1 mga2"
-    popd &> /dev/null || { echo "Failed to popd \${TEST_TEMP_DIR}"; exit 1; }
+    popd &> /dev/null
 }
 
 function test_single_command_completion() {
@@ -152,12 +152,12 @@ function test_dir_completion() {
 
     READLINE_LINE='${TEST_TEMP_DIR}/dir\ '
     READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file'
-    assert_bash_completions '${TEST_TEMP_DIR}/dir\ ' '${TEST_TEMP_DIR}/dir\ to\ file' "${READLINE_EXPE}"
+    assert_bash_completions '${TEST_TEMP_DIR}/dir\ ' '${TEST_TEMP_DIR}/dir to file' "${READLINE_EXPE}"
 
     READLINE_LINE='${TEST_TEMP_DIR}/dir\ to\ file/another\ d/and\ another\ one\ why\ not'
     READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file/another\ dir2\ folder/and\ another\ one\ why\ not'
     assert_bash_completions '${TEST_TEMP_DIR}/dir\ to\ file/another\ d' \
-                            '${TEST_TEMP_DIR}/dir\ to\ file/another\ dir2\ folder' \
+                            '${TEST_TEMP_DIR}/dir to file/another dir2 folder' \
                             "${READLINE_EXPE}" 40
 }
 
@@ -203,7 +203,7 @@ function test_executable_file_completion() {
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='${TEST_TEMP_DIR}/dir\ to\ file/'
     READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file/test.sh'
-    assert_bash_completions '${TEST_TEMP_DIR}/dir\ to\ file/' '${TEST_TEMP_DIR}/dir\ to\ file/test.sh' "${READLINE_EXPE}"
+    assert_bash_completions '${TEST_TEMP_DIR}/dir\ to\ file/' '${TEST_TEMP_DIR}/dir to file/test.sh' "${READLINE_EXPE}"
 
     READLINE_LINE='"${TEST_TEMP_DIR}/dir to file/'
     READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file/test.sh'
@@ -498,7 +498,7 @@ function test_opt_param_assignment() {
 
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/ of='
     READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file of='
-    assert_bash_completions 'dd if=${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/spaced\ dir\ file' "${READLINE_EXPE}" 23
+    assert_bash_completions 'dd if=${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/spaced dir file' "${READLINE_EXPE}" 23
 
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/ of='
     READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/disk.txt of='
@@ -530,7 +530,7 @@ function test_opt_param_assignment() {
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/ of=output.txt'
     READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here\ is\ the\ file.txt of=output.txt'
     assert_bash_completions 'dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/' \
-                            '${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here\ is\ the\ file.txt' \
+                            '${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here is the file.txt' \
                             "${READLINE_EXPE}" 59
 
     popd &> /dev/null
