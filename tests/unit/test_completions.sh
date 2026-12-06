@@ -536,6 +536,33 @@ function test_opt_param_assignment() {
     popd &> /dev/null
 }
 
+#TODO: implement file/directories completions with regular linux commands (cat/cd/grep)
+function test_nasty_names() {
+    guard_interactive_mode || return
+    clean_test_dir
+    create_test_dir  'wh[e]r3? is \\the$!/<int>maín(args, name="jehú"){}'
+    create_test_file 'wh[e]r3? is \\the$!/<int>maín(args, name="jehú"){}/it'\''_a_file&|;` (v2)*.7z'
+    create_test_file ' is space.txt'
+
+    #                        1         2         3         4         5         6         7         8         9
+    #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
+    READLINE_LINE='cat ${TEST_TEMP_DIR}/'
+    READLINE_EXPE='cat ${TEST_TEMP_DIR}/\ is\ space.txt'
+    assert_bash_completions 'cat ${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/ is space.txt' "${READLINE_EXPE}"
+
+    pushd "${TEST_TEMP_DIR}" &> /dev/null
+    READLINE_LINE='./'
+    READLINE_EXPE="./wh\[e\]r3\?\ is\ \\\\\\\\the\\$\!"
+    assert_bash_completions './' './wh[e]r3? is \\the$!' "${READLINE_EXPE}"
+
+    READLINE_LINE="./wh\[e\]r3\?\ is\ \\\\\\\\the\$\!/"
+    READLINE_EXPE='./wh\[e\]r3\?\ is\ \\\\the$\!/\<int\>maín\(args\,\ name=\"jehú\"\)\{\}'
+    assert_bash_completions './wh\[e\]r3\?\ is\ \\\\the$\!/' \
+        './wh\[e\]r3\?\ is\ \\\\the$\!/<int>maín(args, name="jehú"){}' \
+        "${READLINE_EXPE}"
+    popd &> /dev/null
+}
+
 function test_cd_completion_with_varname() {
     guard_interactive_mode || return
     clean_test_dir

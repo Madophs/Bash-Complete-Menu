@@ -251,8 +251,31 @@ function __get_completions() {
             COMPREPLY=( "$(compgen -d "${COMP_LINE}")" )
         elif (( ${#COMP_WORDS[@]} == 1 ))
         then
-            COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
-            COMPREPLY=( "$(compgen -c -v "${COMP_WORDS[*]}")" )
+            if [[ ${COMP_LINE} == *\\* ]]
+            then
+                local -i is_complex_regex=0
+                COMP_LINE="${*}"
+                if [[ "${COMP_LINE}" =~ \\\\ ]]
+                then
+                    # escape escapes as compgen -f will unescape them for further processing
+                    COMP_LINE="${COMP_LINE//\\/\\\\}"
+                    is_complex_regex=1
+                else
+                    COMP_LINE="${*}"
+                    # compgen -c need unescape spaces to work properly, -d does not
+                    COMP_LINE="${COMP_LINE//\\ / }"
+                fi
+                if (( is_complex_regex ))
+                then
+                    COMPREPLY=( "$(compgen -f -- "${COMP_LINE}")" )
+                else
+                    #TODO: replace with my own custom compgen -d as it's behavior is inconsistent with escaping
+                    # and I don't want to call compgen multiple times and merge the results.
+                    COMPREPLY=( "$(compgen -d -c -- "${COMP_LINE}")" )
+                fi
+            else
+                COMPREPLY=( "$(compgen -c -v "${COMP_LINE}")" )
+            fi
         else
             COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
             COMPREPLY=( "$(compgen -f "${COMP_WORDS[-1]}")" )
@@ -263,19 +286,19 @@ function __get_completions() {
             CTX_REGULAR_STR)
                 if [[ "${COMP_LINE}" == "" ]]
                 then
-                    COMPREPLY=( $(compgen -d) )
+                    COMPREPLY=( "$(compgen -d)" )
                 elif [[ "${READLINE_LINE:command_parent_pos:1}" == '"' ]]
                 then
-                    COMPREPLY=( $(compgen -c "${COMP_LINE}") )
+                    COMPREPLY=( "$(compgen -d -c -- "${COMP_LINE}")" )
                 else
-                    COMPREPLY=( $(compgen -f "${COMP_LINE}") )
+                    COMPREPLY=( "$(compgen -f -- "${COMP_LINE}")" )
                 fi
                 ;;
             CTX_VAR_TYPE*|CTX_ARITHMETIC)
-                COMPREPLY=( $(compgen -v "${COMP_LINE}") )
+                COMPREPLY=( "$(compgen -v "${COMP_LINE}")" )
                 ;;
             CTX_CONDITION)
-                COMPREPLY=( $(compgen -f "${COMP_LINE}") )
+                COMPREPLY=( "$(compgen -f "${COMP_LINE}")" )
                 ;;
         esac
     fi
@@ -298,7 +321,8 @@ function __insert_completion_into_readline() {
     for (( ; i>=command_at_cursor_pos; i-=1 ))
     do
         [[ "${READLINE_LINE:i:1}" == " "  && "${READLINE_LINE:i-1:1}" != '\' ]] && break
-        [[ "${READLINE_LINE:i:1}" == "=" ]] && break
+        [[ "${READLINE_LINE:i:1}" == "/" && "${command_context}" == CTX_COMMAND ]] && break
+        [[ "${READLINE_LINE:i:1}" == "=" && "${completion}" != */* ]] && break
     done
 
     if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:command_at_cursor_pos_end:1}" != '}' ]]
@@ -306,8 +330,14 @@ function __insert_completion_into_readline() {
         completion+="}"
     elif [[ "${command_context}" != CTX_REGULAR_STR && "${completion: -1}" != ' ' ]]
     then
-        completion=${completion//\\ / }
-        completion=${completion// /\\ }
+        # TODO: handle ~ edge cases properly
+        # NOTE: for now I'll be treating ~ as $HOME and not escape it
+        completion=${completion##*/}
+        if [[ ! "${completion}" =~  ^\$\{?[a-zA-Z0-9_]+\}?$ ]]
+        then
+            printf -v completion "%q" "${completion}"
+            [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
+        fi
     fi
 
     if [[ "${completion: -1}" == ' ' && "${READLINE_LINE:command_at_cursor_pos_end:1}" == ' ' ]]
@@ -323,7 +353,7 @@ function __input_handling() {
     (( is_job_done )) && return
     local IFS=
     local key key2
-    read -r -s -d '' -n 1 -t 0.1 key
+    read -r -s -d '' -n 1 key
     # Capture trailing characters (arrow keys/Home/End)
     if [[ "${key}" == $'\e' ]]
     then
