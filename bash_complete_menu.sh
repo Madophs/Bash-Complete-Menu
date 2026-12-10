@@ -610,6 +610,7 @@ function bash_complete_menu() {
             complist_size=${#complist[@]}
             [[ ${complist_size} -eq 0 || "${complist[0]}" == "" ]] && break
 
+            complist_index=0 start_index=0 end_index=0
             # In a single result case, append it to user input and leave
             if (( complist_size == 1 ))
             then
@@ -620,7 +621,6 @@ function bash_complete_menu() {
             #__compute_col_width
             col_width=$(printf '%s\n' "${complist[@]}" | wc -L)
             col_width+=2
-            complist_index=0 start_index=0 end_index=0
             is_completion_update_needed=0
         fi
 
