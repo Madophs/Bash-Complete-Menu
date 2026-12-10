@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 
+__BCM__ROOT=${BASH_SOURCE[0]%/*}
+
+[[ "${__BCM__ROOT}" == "${BASH_SOURCE[0]}" ]] && __BCM__ROOT=${PWD}
+
+source "${__BCM__ROOT}/colors.sh"
+
 __NOCURSOR='\e[?25l'            ## Make cursor invisible
 __SHOWCURSOR='\e[?25h'          ## Make cursor visible
 __CLEAR_LINE='\e[K'
@@ -473,8 +479,8 @@ function __print_completions() {
         fi
     fi
 
-    #           \n & CLEAR_LINE,   INVERT           INVERT_CLEAR
-    local -a a1=('' $'\n\e[K') a2=('' $'\e[7m') a3=('' $'\e[27m')
+    #           \n & CLEAR_LINE
+    local -a a1=('' $'\n\e[K')
     local -ir cpi=complist_index nc=num_cols
     local -i items=$((end_index - start_index)) w=$(( col_width + cols_padding ))
     local -i i=j=start_index c=0 b=1
@@ -487,21 +493,43 @@ function __print_completions() {
         printf $'\e[K'
     fi
 
+    local -A cl=() # colum cell format
+    local -i ci=0
+    local file_ext="" expanded_path
+    for (( ci=start_index; ci<end_index; ++ci ))
+    do
+        #TODO: improve directory coloring currently is a performance killer on large directories
+        #if [[ "${complist[ci]: -1}" != '/' ]]
+        #then
+            #__bcm__expand_vars_in_path expanded_path "${complist[ci]}"
+            #[[ -d "${expanded_path}" ]] && complist[ci]+='/'
+            ##__print_compopt
+        #fi
+
+        if [[ "${complist[ci]: -1}" == '/' ]]
+        then
+            cl[${ci}]=${__BCM__COLORS_MAP['/']}"%s"$'\e[0m'
+        else
+            file_ext=${complist[ci]##*[./]}
+            file_ext=${file_ext% }
+            cl[${ci}]=${__BCM__COLORS_MAP[${file_ext}]}"%s"$'\e[0m'
+        fi
+    done
+
+    cl[${cpi}]=$'\e[7m'"${cl[${cpi}]}" # Invert selected
+
     # Looks heavy but is simple, we know that Bash is slow, printing in small chunks is slow as
     # well. With this approach I tried to solve these main issues: multibyte chars (áéíóú hablo Español)
     # slow Bash's array (double linked lists) and if statement to check for the selected item, all in one go.
     # I designed this algorithm by myself and did a lot benchmark on old PCs and modern ones so far seems
     # the most stable and fast compared to my previous attempts, may not be good looking but works.
 
-    # Print new line,    Location to print (col * width) | Is selected then invert and increment
-    #"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"
+    # Print new line  |  Location (col*width)   |  Invert selected | colorize | revert color and increment
+    #"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}"
     while (( items > 15 ))
     do
         printf "${buffer_params[@]}" \
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+        "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}"\
             "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" \
             "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
         (( items-=16 ))
@@ -510,28 +538,27 @@ function __print_completions() {
     if (( items & 8 ))
     then
         printf "${buffer_params[@]}" \
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+        "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}"\
             "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
     fi
 
     if (( items & 4 ))
     then
         printf "${buffer_params[@]}" \
-"${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" \
+        "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}"\
             "${complist[j++]}" "${complist[j++]}" "${complist[j++]}" "${complist[j++]}"
     fi
 
     if (( items & 2 ))
     then
         printf "${buffer_params[@]}" \
-            "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}""${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}"\
+        "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}"\
             "${complist[j++]}" "${complist[j++]}"
     fi
 
     if (( items & 1 ))
     then
-        printf "${buffer_params[@]}" "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${a2[cpi==i]}%s${a3[cpi==i++]}" "${complist[j++]}"
+        printf "${buffer_params[@]}" "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}" "${complist[j++]}"
     fi
 
     if (( BASH_COMP_OUTPUT_BUFFERING ))
