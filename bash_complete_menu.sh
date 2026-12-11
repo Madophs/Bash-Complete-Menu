@@ -332,6 +332,7 @@ function __insert_completion_into_readline() {
         [[ "${READLINE_LINE:i:1}" == "=" && "${completion}" != */* ]] && break
     done
 
+    local completion_prefix=""
     if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:command_at_cursor_pos_end:1}" != '}' ]]
     then
         completion+="}"
@@ -346,9 +347,11 @@ function __insert_completion_into_readline() {
             if [[ "${completion: -1}" == '/' ]]
             then
                 completion=${completion:0:-1}
+                completion_prefix="${completion%/*}/"
                 completion=${completion##*/}
                 has_trailing_slash=1
             else
+                completion_prefix="${completion%/*}/"
                 completion=${completion##*/}
             fi
             if [[ ! "${completion}" =~  ^${var_type_regex}$ ]]
@@ -389,7 +392,7 @@ function __insert_completion_into_readline() {
     if [[ "${completion: -1}" != '/' && "${command_context}" == CTX_COMMAND ]]
     then
         local expanded_completion
-        __bcm__expand_vars_in_path expanded_completion "${completion}"
+        __bcm__expand_vars_in_path expanded_completion "${completion_prefix}${completion}"
         [[ -d "${expanded_completion}" ]] && completion+='/'
     fi
 
