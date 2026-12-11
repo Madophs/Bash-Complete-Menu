@@ -339,11 +339,45 @@ function __insert_completion_into_readline() {
     then
         # TODO: handle ~ edge cases properly
         # NOTE: for now I'll be treating ~ as $HOME and not escape it
-        completion=${completion##*/}
-        if [[ ! "${completion}" =~  ^\$\{?[a-zA-Z0-9_]+\}?$ ]]
+        local -r var_type_regex='\$\{?[a-zA-Z0-9_]+\}?'
+        if [[ "${completion}" == */* ]]
         then
-            printf -v completion "%q" "${completion}"
-            [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
+            local -i has_trailing_slash=0
+            if [[ "${completion: -1}" == '/' ]]
+            then
+                completion=${completion:0:-1}
+                completion=${completion##*/}
+                has_trailing_slash=1
+            else
+                completion=${completion##*/}
+            fi
+            if [[ ! "${completion}" =~  ^${var_type_regex}$ ]]
+            then
+                printf -v completion "%q" "${completion}"
+                [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
+            fi
+            (( has_trailing_slash )) && completion+='/'
+        else
+            if [[ "${completion}" =~  ${var_type_regex} ]]
+            then
+                local -a matches=("${BASH_REMATCH[0]}")
+                completion=${completion/"${BASH_REMATCH[0]}"/__bcm__}
+                while [[ "${completion}" =~  ${var_type_regex} ]]
+                do
+                    matches+=("${BASH_REMATCH[0]}")
+                    completion=${completion/"${BASH_REMATCH[0]}"/__bcm__}
+                done
+                printf -v completion "%q" "${completion}"
+                while (( ${#matches[@]} ))
+                do
+                    completion=${completion/__bcm__/"${matches[-1]}"}
+                    unset 'matches[-1]'
+                    matches=( "${matches[@]}" )
+                done
+            else
+                printf -v completion "%q" "${completion}"
+                [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
+            fi
         fi
     fi
 
