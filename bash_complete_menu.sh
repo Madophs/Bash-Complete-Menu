@@ -377,37 +377,49 @@ function __input_handling() {
     fi
     case "${key}" in
         $'\e[A') # Move Up
-            complist_index=$(( complist_index - num_cols ))
-            if (( complist_index < 0 ))
+            (( complist_index_prev = complist_index ))
+            if (( (complist_index -= num_cols), complist_index < 0 ))
             then
-                complist_index+=num_cols
-                local -i rem=$(( complist_index % num_cols ))
-                complist_index=$(( num_cols * num_rows + rem ))
+                local -i rem=$(( (complist_index+num_cols) % num_cols ))
+                (( complist_index = num_cols * (num_rows+1) + rem ))
                 while (( complist_index >= complist_size ))
                 do
-                    complist_index=$(( complist_index - num_cols ))
+                    (( complist_index = complist_index - num_cols ))
                 done
+                (( start_index_prev = end_index_prev = -1 ))
             fi
             ;;
         $'\e[B') # Move Down: down arrow
-            complist_index+=num_cols
-            if (( complist_index >= complist_size ))
+            (( complist_index_prev = complist_index ))
+            if (( complist_index += num_cols, complist_index >= complist_size ))
             then
-                complist_index=$(( complist_index % num_cols ))
+                (( complist_index = complist_index % num_cols ))
+                (( start_index_prev = end_index_prev = -1 ))
             fi
             ;;
         $'\e[D'|$'\e[Z') # Move left: <-,left-tab
-            complist_index=$(( complist_index - 1 ))
-            (( complist_index < 0 )) && complist_index=$(( complist_size - 1 ))
+            (( complist_index_prev = complist_index ))
+            if (( --complist_index < 0 ))
+            then
+                (( complist_index = 0 ))
+            fi
             ;;
         $'\e[C'|$'\t') # Move right: <-,tab
-            complist_index=$(( (complist_index + 1) % complist_size ))
+            (( complist_index_prev = complist_index ))
+            if (( ++complist_index >= complist_size ))
+            then
+                (( --complist_index ))
+            fi
             ;;
         $'\e[H') # Home: menu's beginning
-            complist_index=0
+            (( complist_index_prev = complist_index ))
+            (( complist_index = 0 ))
+            (( start_index_prev = end_index_prev = -1 ))
             ;;
         $'\e[F') # End: menu's end
-            complist_index=$(( complist_size - 1))
+            (( complist_index_prev = complist_index ))
+            (( complist_index = complist_size - 1 ))
+            (( start_index_prev = end_index_prev = -1 ))
             ;;
         $'\e') # Quit: ESC
             is_job_done=1
@@ -434,32 +446,48 @@ function __input_handling() {
 function __print_completions() {
     (( num_cols = COLUMNS / col_width )) || kill -s SIGINT ${BASHPID} # No space to print
     num_rows=$(( complist_size / num_cols ))
-    scroll_slice=$(( num_rows / 2 ))
     (( (complist_size % num_cols) != 0 )) && num_rows+=1 # Round up
     local -i cols_padding=$(( (COLUMNS % col_width) / num_cols )) # space between cols
     local -i avail_lines=$(( LINES - BOTTOM_PADDING - crow ))
-
-    end_index=$(( num_rows * num_cols ))
-    (( end_index > complist_size )) && end_index=complist_size
 
     if (( num_rows > (LINES - BOTTOM_PADDING) ))
     then
         local -i scroll_window_size=$(( LINES - BOTTOM_PADDING - 2 ))
         local -i current_row=$(( complist_index / num_cols ))
 
-        # upper/lower item padding
-        scroll_slice=$(( scroll_window_size / 2 ))
-
-        local -i row_index=0
-        # update row if position is beyond scroll slice (upper bound)
-        (( current_row - scroll_slice > 0 )) && row_index=$(( current_row - scroll_slice ))
-
-        end_index=$(( (row_index + scroll_window_size) * num_cols ))
-        start_index=$(( row_index * num_cols ))
-
-        # Print all possible items above index in case we're near the list's end (bottom)
-        (( end_index > complist_size )) && start_index=$(( (num_rows - scroll_window_size) * num_cols ))
-        (( end_index > complist_size )) && end_index=$(( complist_size ))
+        if (( start_index_prev == -1 || end_index_prev == -1 ))
+        then
+            if (( (num_rows - current_row) < 3 ))
+            then
+                (( start_index = (num_rows - scroll_window_size) * num_cols ))
+            else
+                (( start_index = current_row * num_cols ))
+            fi
+            if (( end_index = start_index + (scroll_window_size * num_cols), end_index > complist_size ))
+            then
+                (( end_index = complist_size ))
+            fi
+        else
+            local -i start_row=$(( start_index_prev / num_cols ))
+            local -i end_row=$(( end_index_prev / num_cols ))
+            if (( start_row && (current_row - start_row) < 2 ))
+            then
+                (( start_index = start_index_prev - num_cols ))
+                if (( (end_index % num_cols) == 0 ))
+                then
+                    (( end_index = (end_row - 1) * num_cols ))
+                else
+                    (( end_index -= (end_index % num_cols) ))
+                fi
+            elif (( (end_row - current_row) < 2 && end_index_prev != complist_size ))
+            then
+                if (( end_index = end_index_prev + num_cols, end_index > complist_size ))
+                then
+                    (( end_index = complist_size ))
+                fi
+                (( start_index = start_index_prev + num_cols ))
+            fi
+        fi
 
         if (( is_cursor_repositioned == 0 && crow > 1 ))
         then
@@ -470,7 +498,11 @@ function __print_completions() {
             crow=1
             is_cursor_repositioned=1
         fi
-    else
+    elif (( start_index_prev == -1 || end_index_prev == -1 ))
+    then
+        start_index=0
+        (( end_index = num_rows * num_cols ))
+        (( end_index > complist_size )) && end_index=complist_size
         # if there's no space to print, then we will scroll and reposition
         if (( avail_lines < num_rows && is_cursor_repositioned == 0 ))
         then
@@ -488,32 +520,43 @@ function __print_completions() {
         fi
     fi
 
-    #           \n & CLEAR_LINE
-    local -a a1=('' $'\n\e[K')
-    local -ir cpi=complist_index nc=num_cols
-    local -i items=$((end_index - start_index)) w=$(( col_width + cols_padding ))
-    local -i i=j=start_index c=0 b=1
-    local -a buffer=($'\e[K') buffer_params=()
+    local -i ci=0 cend=-1
 
-    if (( BASH_COMP_OUTPUT_BUFFERING ))
+    if (( start_index <= color_sentinela && color_sentinela < color_sentineli ))
     then
-        buffer_params=(-v 'buffer[b++]')
-    else
-        printf $'\e[K'
+        (( ci = color_sentinela ))
+        (( cend = end_index <= color_sentineli ? end_index : color_sentineli ))
+        color_sentinela=cend
+    elif (( end_index >= color_sentineli && color_sentineli > color_sentinela ))
+    then
+        (( cend = color_sentineli ))
+        (( ci = start_index <= color_sentinela ? color_sentinela : start_index ))
+        color_sentineli=ci
     fi
 
-    local -A cl=() # colum cell format
-    local -i ci=0
-    local file_ext="" expanded_path
-    for (( ci=start_index; ci<end_index; ++ci ))
+    local file_ext="" expanded_path=""
+    local file="" dir_prefix="" dir_prefix_prev=""
+    local -i is_dir_prefix=0
+    for (( ; ci<cend; ++ci ))
     do
         #TODO: improve directory coloring currently is a performance killer on large directories
-        #if [[ "${complist[ci]: -1}" != '/' ]]
-        #then
-            #__bcm__expand_vars_in_path expanded_path "${complist[ci]}"
-            #[[ -d "${expanded_path}" ]] && complist[ci]+='/'
-            ##__print_compopt
-        #fi
+        if [[ "${complist[ci]: -1}" != '/' ]]
+        then
+            if [[ "${complist[ci]}" == */* ]]
+            then
+                dir_prefix=${complist[ci]%/*}
+                file=${complist[ci]##*/}
+                if [[ "${dir_prefix}" != "${dir_prefix_prev}" ]]
+                then
+                    dir_prefix_prev=${dir_prefix}
+                    __bcm__expand_vars_in_path expanded_path "${dir_prefix}"
+                    [[ -d "${expanded_path}" ]] && is_dir_prefix=1 || is_dir_prefix=0
+                fi
+                (( is_dir_prefix )) && [[ -d "${expanded_path}/${file}" ]] && complist[ci]+='/'
+            else
+                [[ -d "${complist[ci]}" ]] && complist[ci]+='/'
+            fi
+        fi
 
         if [[ "${complist[ci]: -1}" == '/' ]]
         then
@@ -525,7 +568,39 @@ function __print_completions() {
         fi
     done
 
-    cl[${cpi}]=$'\e[7m'"${cl[${cpi}]}" # Invert selected
+    cl[${complist_index_prev}]=${cl[${complist_index_prev}]#$'\e[7m'}
+    cl[${complist_index}]=$'\e[7m'"${cl[${complist_index}]}" # Invert selected
+
+    #           \n & CLEAR_LINE
+    local -a a1=('' $'\n\e[K')
+    local -ir nc=num_cols
+    local -i items=$((end_index - start_index)) w=$(( col_width + cols_padding ))
+    local -i i=j=start_index c=0 b=1
+    local -a buffer=($'\e[K') buffer_params=()
+
+    if (( start_index == start_index_prev && end_index == end_index_prev ))
+    then
+        (( i = complist_index <= complist_index_prev ? complist_index : complist_index_prev ))
+        (( j = complist_index >= complist_index_prev ? complist_index : complist_index_prev ))
+        (( items = (j-i)+1, c = i % num_cols, j = i ))
+        local -i new_lines=$(( (i / num_cols) - (start_index / num_cols) ))
+        while (( new_lines-- ))
+        do
+            printf $'\n'
+        done
+        a1=('' $'\n')
+        buffer=()
+    fi
+
+    if (( BASH_COMP_OUTPUT_BUFFERING ))
+    then
+        buffer_params=(-v 'buffer[b++]')
+    elif (( start_index != start_index_prev || end_index_prev != end_index_prev ))
+    then
+        printf $'\e[K'
+    fi
+
+    (( start_index_prev = start_index, end_index_prev = end_index ))
 
     # Looks heavy but is simple, we know that Bash is slow, printing in small chunks is slow as
     # well. With this approach I tried to solve these main issues: multibyte chars (áéíóú hablo Español)
@@ -621,15 +696,20 @@ function bash_complete_menu() {
     # scroll down to create space, them move cursor up
     (( crow == LINES )) && printf "\e[1S\e[1A"
 
+    # compopt options
+    local -i comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
+    local -i comp_fullquote=0 comp_noquote=0 comp_nosort=0 comp_nospace=0 comp_plusdirs=0
 
+    local -A cl=() # column cell format
+    # helpers to track completion colorizing
+    local -i color_sentinela=0 color_sentineli=0
     local -i complist_size=0
-    local -i start_index=0 end_index=0
+    local -i start_index=0 end_index=0 start_index_prev=-1 end_index_prev=-1
     local -i num_rows=0 num_rows_prev=0 num_cols=0 col_width=0
-    local -i scroll_slice=0
 
     # cursor reposition only need once if required
     local -i is_cursor_repositioned=0
-    local -i complist_index=0
+    local -i complist_index=0 complist_index_prev=0
     local -i is_job_done=0
 
     local -i is_completion_update_needed=1
@@ -646,7 +726,8 @@ function bash_complete_menu() {
             complist_size=${#complist[@]}
             [[ ${complist_size} -eq 0 || "${complist[0]}" == "" ]] && break
 
-            complist_index=0 start_index=0 end_index=0
+            (( complist_index = 0, complist_index_prev = 0 ))
+            (( start_index = 0, end_index = 0, start_index_prev = -1, end_index_prev = -1 ))
             # In a single result case, append it to user input and leave
             if (( complist_size == 1 ))
             then
@@ -658,6 +739,8 @@ function bash_complete_menu() {
             col_width=$(printf '%s\n' "${complist[@]}" | wc -L)
             col_width+=2
             is_completion_update_needed=0
+            cl=()
+            (( color_sentinela = 0, color_sentineli = complist_size ))
         fi
 
         echo -e "${__SAVE_CURSOR}${user_prompt}${READLINE_LINE}${__DELETE_CHAR_AHEAD}"

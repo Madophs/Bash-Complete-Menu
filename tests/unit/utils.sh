@@ -45,6 +45,8 @@ function assert_bash_completions() {
     local -i READLINE_POINT=${4:-${#READLINE_LINE}}
     local expected_command_context="${5}"
     local command_at_cursor="" command_context=""
+    local -i comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
+    local -i comp_fullquote=0 comp_noquote=0 comp_nosort=0 comp_nospace=0 comp_plusdirs=0
     local -i command_at_cursor_pos=0 command_parent_pos=0
     local -a complist=()
     local -i complist_index=0
