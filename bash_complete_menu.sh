@@ -412,7 +412,7 @@ function __input_handling() {
                 is_job_done=1
             fi
             ;;
-        [a-zA-Z0-9_/\.]) # add user input to readline
+        [a-zA-Z0-9_/\.-]) # add user input to readline
             READLINE_LINE=${READLINE_LINE:0:READLINE_POINT}${key}${READLINE_LINE:READLINE_POINT}
             (( ++READLINE_POINT, is_completion_update_needed=1 ))
             ;;
