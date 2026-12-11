@@ -5,6 +5,7 @@ __BCM__ROOT=${BASH_SOURCE[0]%/*}
 [[ "${__BCM__ROOT}" == "${BASH_SOURCE[0]}" ]] && __BCM__ROOT=${PWD}
 
 source "${__BCM__ROOT}/colors.sh"
+source "${__BCM__ROOT}/computils.sh"
 
 __NOCURSOR='\e[?25l'            ## Make cursor invisible
 __SHOWCURSOR='\e[?25h'          ## Make cursor visible
@@ -350,6 +351,14 @@ function __insert_completion_into_readline() {
     then
         (( ++command_at_cursor_pos_end ))
     fi
+
+    if [[ "${completion: -1}" != '/' && "${command_context}" == CTX_COMMAND ]]
+    then
+        local expanded_completion
+        __bcm__expand_vars_in_path expanded_completion "${completion}"
+        [[ -d "${expanded_completion}" ]] && completion+='/'
+    fi
+
     READLINE_LINE=${READLINE_LINE:0:i+1}${completion}${READLINE_LINE:command_at_cursor_pos_end}
     (( READLINE_POINT = i + 1 + ${#completion} ))
     is_job_done=1
