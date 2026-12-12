@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 
-__BCM__ROOT=${BASH_SOURCE[0]%/*}
+: "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
+: "${BASH_COMP_OUTPUT_BUFFERING:=1}"        # Buffering prevents flickering and tearing on low-end PCs or certain terminals
+: "${BASH_COMP_AUTO_SPACE:=0}"              # Appends a space after completions, disabled as I don't use it.
 
-[[ "${__BCM__ROOT}" == "${BASH_SOURCE[0]}" ]] && __BCM__ROOT=${PWD}
+declare -gi BASH_COMP_OUTPUT_BUFFERING
+declare -gi BASH_COMP_AUTO_SPACE
 
-source "${__BCM__ROOT}/colors.sh"
-source "${__BCM__ROOT}/computils.sh"
+declare -gi __BCM__COMP_FUNC_LOADER_TYPE=0
+declare -gi __BCM__COMPLETION_AVAIL=1
+
+declare -gA __BCM__COMPSPECS_HASH=()
 
 __NOCURSOR='\e[?25l'            ## Make cursor invisible
 __SHOWCURSOR='\e[?25h'          ## Make cursor visible
@@ -15,19 +20,14 @@ __SAVE_CURSOR='\e7'
 __RESTORE_CURSOR='\e8'
 __DELETE_CHAR_AHEAD=$'\e[1P'
 
-: "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
-: "${BASH_COMP_OUTPUT_BUFFERING:=1}"        # Buffering prevents flickering and tearing on low-end PCs or certain terminals
+__BCM__ROOT=${BASH_SOURCE[0]%/*}
+[[ "${__BCM__ROOT}" == "${BASH_SOURCE[0]}" ]] && __BCM__ROOT=${PWD}
+source "${__BCM__ROOT}/colors.sh"
+source "${__BCM__ROOT}/computils.sh"
 
-declare -g -i BASH_COMP_OUTPUT_BUFFERING
-declare -g -i __BASH_COMPLETION_AVAIL=1
+# try to load either _completion_loader or _comp_load
+__bcm__setup_comp_loader
 
-# load bash-completion if necessary
-if ! declare -F _completion_loader &> /dev/null;
-then
-    source /usr/share/bash-completion/bash_completion &> /dev/null || {
-        __BASH_COMPLETION_AVAIL=0
-    }
-fi
 
 # TODO: test cases agains '\''
 function __get_command_at_cursor() {
@@ -224,8 +224,33 @@ function __get_command_at_cursor() {
 function __get_completions() {
     [[ "${command_context}" == CTX_LITERAL_STR ]] && return
 
+    comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
+    comp_fullquote=0 comp_noquote=0 comp_nosort=0 comp_nospace=0 comp_plusdirs=0
+
+    #shellcheck disable=SC2329
+    compopt() {
+        local -i opt=0
+        while (( $# ))
+        do
+            case "${1}" in
+                -o)             opt=1                   ;;
+                +o)             opt=0                   ;;
+                "bashdefault")  comp_bashdefault=opt    ;;
+                "default")      comp_default=opt        ;;
+                "dirnames")     comp_dirnames=opt       ;;
+                "filenames")    comp_filenames=opt      ;;
+                "fullquote")    comp_fullquote=opt      ;;
+                "noquote")      comp_noquote=opt        ;;
+                "nosort")       comp_nosort=opt         ;;
+                "nospace")      comp_nospace=opt        ;;
+                "plusdirs")     comp_plusdirs=opt       ;;
+            esac
+            shift
+        done
+    }
+
     local IFS=$' \t\n'
-    local completion COMP_CWORD COMP_LINE COMP_POINT COMP_WORDS COMPREPLY=()
+    local compfunc COMP_CWORD COMP_LINE COMP_POINT COMP_WORDS COMPREPLY=()
     COMP_LINE="${*}"
     if [[ "${command_context}" == CTX_COMMAND ]]
     then
@@ -240,19 +265,12 @@ function __get_completions() {
         # COMP_CWORD is supposed to hold the word's index where the cursor is at instead of words' count (bash docs are awful)
         COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
 
-        local first_arg=${COMP_WORDS[0]}
-        completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
-
-        if [[ -z "${completion}" && ${__BASH_COMPLETION_AVAIL} -ne 0 ]]
+        if __bcm__comp_load compfunc "${COMP_WORDS[0]}";
         then
-            _completion_loader "${first_arg}"
-            completion=$(complete -p "${first_arg}" 2>/dev/null | awk '{print $(NF-1)}')
-        fi
-
-        if [[ -n "${completion}" && "${completion}" != "_comp_complete_minimal" ]]
-        then
+            local cmd=${COMP_WORDS[0]} cur=${COMP_WORDS[COMP_CWORD]} prev=""
+            (( COMP_CWORD > 1 )) && prev=${COMP_WORDS[COMP_CWORD-1]}
             COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
-            ${completion} 2> /dev/null
+            ${compfunc} "${cmd}" "${cur}" "${prev}" 2> /dev/null
         elif [[ "${COMP_LINE}" == '' ]]
         then
             COMPREPLY=( "$(compgen -d "${COMP_LINE}")" )

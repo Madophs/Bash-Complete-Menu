@@ -125,3 +125,57 @@ function __bcm__dirs() {
     (( is_nullglob_enabled )) || shopt -u nullglob
     (( is_dotglob_enabled ))  || shopt -u dotglob
 }
+
+# Not intended to be used outside __bcm__get_completions
+function __bcm__comp_load() {
+    (( __BCM__COMPLETION_AVAIL )) || return 1
+    local -n __bcm__func_ref=${1}
+    local command=${2}
+    [[ -z "${command}" || "${command: -1}" == '/' ]] && return 1
+
+    local compspecs=${__BCM__COMPSPECS_HASH["${command}"]}
+    if [[ -z "${compspecs}" ]]
+    then
+        if (( __BCM__COMP_FUNC_LOADER_TYPE ))
+        then
+            _comp_load -- "${command}"
+        else
+            _completion_loader "${command}"
+        fi
+        compspecs=$(complete -p "${command}" 2>/dev/null) || return 1
+        __BCM__COMPSPECS_HASH["${command}"]=${compspecs}
+    fi
+
+    local -
+    set -f
+    set -- ${compspecs}
+    while (( $# ))
+    do
+        case "${1}" in
+            -o)
+                compopt -o "${2}"
+                shift
+                ;;
+            +o)
+                compopt +o "${2}"
+                shift
+                ;;
+            -F)
+                __bcm__func_ref=${2}
+                shift
+                ;;
+        esac
+        shift
+    done
+
+    [[ "${__bcm__func_ref}" != "_comp_complete_minimal" ]]
+}
+
+function __bcm__setup_comp_loader() {
+    if ! declare -F _completion_loader &> /dev/null;
+    then
+        source /usr/share/bash-completion/bash_completion &> /dev/null || return
+    fi
+    declare -F _comp_load &> /dev/null && __BCM__COMP_FUNC_LOADER_TYPE=1
+    __BCM__COMPLETION_AVAIL=1
+}
