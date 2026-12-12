@@ -6,9 +6,14 @@
 # These functions are not intended to replace compgen entirely
 # but complement fallbacks and trivial cases
 
-function __bcm__expand_vars_in_path() {
+function __bcm__expand_path() {
     local -n __bcm__expanded_path_ref=${1}
     local path=${2}
+
+    if [[ "${path:0:2}" == '~/' ]]
+    then
+        path=${HOME}/${path:2}
+    fi
 
     if [[ -z "${path}" || "${path}" != *"$"* ]]
     then
@@ -64,7 +69,7 @@ function __bcm__files() {
         path=${path//$'\x1f'/\\}
     fi
     local expanded_path=""
-    __bcm__expand_vars_in_path expanded_path "${path}"
+    __bcm__expand_path expanded_path "${path}"
     local -i is_expanded=$?
 
     local dirs=("${expanded_path}"*/)
@@ -113,7 +118,7 @@ function __bcm__dirs() {
     (( is_nullglob_enabled )) || shopt -s nullglob
     (( is_dotglob_enabled ))  || shopt -s dotglob
 
-    __bcm__expand_vars_in_path expanded_path "${path}"
+    __bcm__expand_path expanded_path "${path}"
     local is_expanded=$?
 
     __bcm__dirs_ref=( "${expanded_path}"*/ )

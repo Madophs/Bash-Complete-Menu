@@ -8,7 +8,7 @@ declare -gi BASH_COMP_OUTPUT_BUFFERING
 declare -gi BASH_COMP_AUTO_SPACE
 
 declare -gi __BCM__COMP_FUNC_LOADER_TYPE=0
-declare -gi __BCM__COMPLETION_AVAIL=1
+declare -gi __BCM__COMPLETION_AVAIL=0
 
 declare -gA __BCM__COMPSPECS_HASH=()
 
@@ -410,7 +410,7 @@ function __insert_completion_into_readline() {
     if [[ "${completion: -1}" != '/' && "${command_context}" == CTX_COMMAND ]]
     then
         local expanded_completion
-        __bcm__expand_vars_in_path expanded_completion "${completion_prefix}${completion}"
+        __bcm__expand_path expanded_completion "${completion_prefix}${completion}"
         [[ -d "${expanded_completion}" ]] && completion+='/'
     fi
 
@@ -607,7 +607,7 @@ function __print_completions() {
                 if [[ "${dir_prefix}" != "${dir_prefix_prev}" ]]
                 then
                     dir_prefix_prev=${dir_prefix}
-                    __bcm__expand_vars_in_path expanded_path "${dir_prefix}"
+                    __bcm__expand_path expanded_path "${dir_prefix}"
                     [[ -d "${expanded_path}" ]] && is_dir_prefix=1 || is_dir_prefix=0
                 fi
                 (( is_dir_prefix )) && [[ -d "${expanded_path}/${file}" ]] && complist[ci]+='/'
