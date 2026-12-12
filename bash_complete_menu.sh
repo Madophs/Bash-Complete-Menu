@@ -481,6 +481,11 @@ function __input_handling() {
 }
 
 function __print_completions() {
+    if (( col_width == -1 ))
+    then
+        col_width=$(printf '%s\n' "${complist[@]}" | wc -L) # Overall faster than looping on large directories
+        col_width+=2
+    fi
     (( num_cols = COLUMNS / col_width )) || kill -s SIGINT ${BASHPID} # No space to print
     num_rows=$(( complist_size / num_cols ))
     (( (complist_size % num_cols) != 0 )) && num_rows+=1 # Round up
@@ -491,7 +496,6 @@ function __print_completions() {
     then
         local -i scroll_window_size=$(( LINES - BOTTOM_PADDING - 2 ))
         local -i current_row=$(( complist_index / num_cols ))
-
         if (( start_index_prev == -1 || end_index_prev == -1 ))
         then
             if (( (num_rows - current_row) < 3 ))
@@ -558,7 +562,6 @@ function __print_completions() {
     fi
 
     local -i ci=0 cend=-1
-
     if (( start_index <= color_sentinela && color_sentinela < color_sentineli ))
     then
         (( ci = color_sentinela ))
@@ -620,13 +623,12 @@ function __print_completions() {
         (( i = complist_index <= complist_index_prev ? complist_index : complist_index_prev ))
         (( j = complist_index >= complist_index_prev ? complist_index : complist_index_prev ))
         (( items = (j-i)+1, c = i % num_cols, j = i ))
+        a1=('' $'\n') buffer=()
         local -i new_lines=$(( (i / num_cols) - (start_index / num_cols) ))
         while (( new_lines-- ))
         do
             printf $'\n'
         done
-        a1=('' $'\n')
-        buffer=()
     fi
 
     if (( BASH_COMP_OUTPUT_BUFFERING ))
@@ -695,17 +697,6 @@ function __print_completions() {
     fi
 }
 
-function __compute_col_width() {
-    col_width=0
-    for item in "${complist[@]}"
-    do
-        if (( col_width < (${#item}+2) ))
-        then
-            col_width=$(( ${#item} + 2 )) # 2 columns for padding
-        fi
-    done
-}
-
 function bash_complete_menu() {
     local user_prompt="${PS1@P}"
     user_prompt=${user_prompt##*$'\n'}
@@ -763,7 +754,7 @@ function bash_complete_menu() {
             complist_size=${#complist[@]}
             [[ ${complist_size} -eq 0 || "${complist[0]}" == "" ]] && break
 
-            (( complist_index = 0, complist_index_prev = 0 ))
+            (( complist_index = 0, complist_index_prev = 0, col_width = -1 ))
             (( start_index = 0, end_index = 0, start_index_prev = -1, end_index_prev = -1 ))
             # In a single result case, append it to user input and leave
             if (( complist_size == 1 ))
@@ -771,10 +762,6 @@ function bash_complete_menu() {
                 __insert_completion_into_readline
                 break
             fi
-
-            #__compute_col_width
-            col_width=$(printf '%s\n' "${complist[@]}" | wc -L)
-            col_width+=2
             is_completion_update_needed=0
             cl=()
             (( color_sentinela = 0, color_sentineli = complist_size ))
