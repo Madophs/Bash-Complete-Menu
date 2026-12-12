@@ -13,6 +13,9 @@ function __bcm__expand_path() {
     if [[ "${path:0:2}" == '~/' ]]
     then
         path=${HOME}/${path:2}
+    elif [[ "${path}" == '~' ]]
+    then
+        path="${HOME}"
     fi
 
     if [[ -z "${path}" || "${path}" != *"$"* ]]
