@@ -1,10 +1,11 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 source ../../bash_complete_menu.sh
 source ./utils.sh
 
 function test_cd_completion() {
     local READLINE_LINE="" READLINE_EXPE=""
+    push_test_dir
     clean_test_dir
     create_test_dir 'test dir'{0..3}
     create_test_dir 'test_dir'{0..3}
@@ -13,30 +14,79 @@ function test_cd_completion() {
 
     local IFS=$'\n' # directories may contain spaces
     READLINE_LINE="cd ${TEST_TEMP_DIR}/"
-    READLINE_EXPE="cd ${TEST_TEMP_DIR}/test_dir2"
+    READLINE_EXPE="cd ${TEST_TEMP_DIR}/test_dir2/"
     assert_bash_completions "cd ${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test_dir2" "${READLINE_EXPE}"
 
     READLINE_LINE="cd ${TEST_TEMP_DIR}/"
-    READLINE_EXPE="cd ${TEST_TEMP_DIR}/test\\ dir2"
+    READLINE_EXPE="cd ${TEST_TEMP_DIR}/test\\ dir2/"
     assert_bash_completions "cd ${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test dir2" "${READLINE_EXPE}"
 
+    # Uses __bcm__dirs
     READLINE_LINE="cd \"${TEST_TEMP_DIR}/"
-    READLINE_EXPE="cd \"${TEST_TEMP_DIR}/test dir2"
-    assert_bash_completions "${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test dir2" "${READLINE_EXPE}"
+    READLINE_EXPE="cd \"${TEST_TEMP_DIR}/test dir2/"
+    assert_bash_completions "${TEST_TEMP_DIR}/" "${TEST_TEMP_DIR}/test dir2/" "${READLINE_EXPE}"
 
-    pushd "${TEST_TEMP_DIR}" &> /dev/null
     READLINE_LINE='cd "'
-    READLINE_EXPE='cd "test dir2'
-    assert_bash_completions "" "test dir2" "${READLINE_EXPE}"
+    READLINE_EXPE='cd "test dir2/'
+    assert_bash_completions "" "test dir2/" "${READLINE_EXPE}"
 
     READLINE_LINE='cd "test dir0/'
-    READLINE_EXPE='cd "test dir0/videos'
-    assert_bash_completions "test dir0/" "test dir0/videos" "${READLINE_EXPE}"
-    popd &> /dev/null
+    READLINE_EXPE='cd "test dir0/videos/'
+    assert_bash_completions "test dir0/" "test dir0/videos/" "${READLINE_EXPE}"
+    pop_test_dir
+}
+
+function test_tilde() {
+    guard_interactive_mode || return
+    local READLINE_LINE="" READLINE_EXPE=""
+    push_test_dir
+    clean_test_dir
+    create_test_dir 'test dir0'
+    create_test_dir 'test dir0/~files'
+    create_test_file 'test dir0/~files/~trash_file.txt'
+    create_test_file '~executable'
+
+    local IFS=$'\n' # directories may contain spaces
+
+    READLINE_LINE='cd ~/'
+    READLINE_EXPE='cd ~/.config/'
+    assert_bash_completions "cd ~/" "~/.config" "${READLINE_EXPE}"
+
+    READLINE_LINE='cd ~'
+    READLINE_EXPE="cd ~${USER}"
+    assert_bash_completions "cd ~" "~${USER}" "${READLINE_EXPE}"
+
+    READLINE_LINE="cd ~${USER}/"
+    READLINE_EXPE="cd ~${USER}/.config"
+    assert_bash_completions "cd ~${USER}/" "~${USER}/.config" "${READLINE_EXPE}"
+
+    READLINE_LINE='cd ${TEST_TEMP_DIR}/test\ dir0/'
+    READLINE_EXPE='cd ${TEST_TEMP_DIR}/test\ dir0/\~files/'
+    assert_bash_completions 'cd ${TEST_TEMP_DIR}/test\ dir0/' '${TEST_TEMP_DIR}/test\ dir0/~files' "${READLINE_EXPE}"
+
+    READLINE_LINE='cat ${TEST_TEMP_DIR}/test\ dir0/~files/'
+    READLINE_EXPE='cat ${TEST_TEMP_DIR}/test\ dir0/~files/\~trash_file.txt '
+    assert_bash_completions 'cat ${TEST_TEMP_DIR}/test\ dir0/~files/' \
+                            '${TEST_TEMP_DIR}/test\ dir0/~files/~trash_file.txt' \
+                            "${READLINE_EXPE}"
+
+    # Uses __bcm__dirs
+    READLINE_LINE='~/'
+    READLINE_EXPE='~/.config/'
+    assert_bash_completions '~/' '~/.config/' "${READLINE_EXPE}"
+
+    chmod +x "${TEST_TEMP_DIR}/~executable"
+    local HOME_PREV=${HOME}
+    HOME=${TEST_TEMP_DIR}
+    READLINE_LINE='~/'
+    READLINE_EXPE='~/\~executable '
+    assert_bash_completions '~/' '~/~executable' "${READLINE_EXPE}"
+    HOME=${HOME_PREV}
+    pop_test_dir
 }
 
 function test_cd_dir_backspace_completion() {
-    pushd "${TEST_TEMP_DIR}" &> /dev/null || { echo "Failed to pushd \${TEST_TEMP_DIR}"; exit 1; }
+    push_test_dir
     clean_test_dir
     create_test_dir 'mega'{0..2}
     create_test_dir 'mga'{0..2}
@@ -54,11 +104,11 @@ function test_cd_dir_backspace_completion() {
     __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${READLINE_LINE}" "cd m"
     fwktest_assert_string_equals "${complist[*]}" "mega0 mega1 mega2 mga0 mga1 mga2"
-    popd &> /dev/null || { echo "Failed to popd \${TEST_TEMP_DIR}"; exit 1; }
+    pop_test_dir
 }
 
 function test_cd_dir_backspace_in_the_middle_completion() {
-    pushd "${TEST_TEMP_DIR}" &> /dev/null
+    push_test_dir
     clean_test_dir
     create_test_dir 'mega'{0..2}
     create_test_dir 'mga'{0..2}
@@ -76,38 +126,38 @@ function test_cd_dir_backspace_in_the_middle_completion() {
     __get_completions "${command_at_cursor}"
     fwktest_assert_string_equals "${READLINE_LINE}" "cd mg"
     fwktest_assert_string_equals "${complist[*]}" "mga0 mga1 mga2"
-    popd &> /dev/null
+    pop_test_dir
 }
 
 function test_single_command_completion() {
     local READLINE_LINE="" READLINE_EXPE=""
     READLINE_LINE='gr'
-    READLINE_EXPE='grep'
+    READLINE_EXPE='grep '
     assert_bash_completions 'gr' 'grep' "${READLINE_EXPE}"
 
     READLINE_LINE='  comp'
-    READLINE_EXPE='  compgen'
+    READLINE_EXPE='  compgen '
     assert_bash_completions 'comp' 'compgen' "${READLINE_EXPE}"
 }
 
 function test_single_command_completion_with_params() {
     local READLINE_LINE="" READLINE_EXPE=""
     create_test_file "file.txt" "grep.txt"
-    pushd "${TEST_TEMP_DIR}" &> /dev/null
+    push_test_dir
 
     READLINE_LINE='git sta'
     READLINE_EXPE='git status '
     assert_bash_completions 'git sta' 'status ' "${READLINE_EXPE}"
 
     READLINE_LINE="grep 'pattern' -- "
-    READLINE_EXPE="grep 'pattern' -- grep.txt"
+    READLINE_EXPE="grep 'pattern' -- grep.txt "
     assert_bash_completions "grep 'pattern' -- " "grep.txt" "${READLINE_EXPE}"
 
     READLINE_LINE="[ -d file.t"
-    READLINE_EXPE="[ -d file.txt"
+    READLINE_EXPE="[ -d file.txt "
     assert_bash_completions "[ -d file.t" "file.txt" "${READLINE_EXPE}" '' CTX_COMMAND
 
-    popd &> /dev/null
+    pop_test_dir
 }
 
 function test_complete_varname() {
@@ -131,6 +181,7 @@ function test_complete_varname() {
     assert_bash_completions 'BASH_VER' 'BASH_VERSION' "${READLINE_EXPE}"
 }
 
+# Uses __bcm__files
 function test_dir_completion() {
     guard_interactive_mode || return
     local READLINE_LINE="" READLINE_EXPE=""
@@ -143,24 +194,25 @@ function test_dir_completion() {
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='/'
-    READLINE_EXPE='/etc'
-    assert_bash_completions '/' '/etc' "${READLINE_EXPE}"
+    READLINE_EXPE='/etc/'
+    assert_bash_completions '/' '/etc/' "${READLINE_EXPE}"
 
     READLINE_LINE='${TEST_TEMP_DIR}/dir\'
     READLINE_EXPE='${TEST_TEMP_DIR}/dir\'
     assert_bash_completions '${TEST_TEMP_DIR}/dir\' '' "${READLINE_EXPE}"
 
     READLINE_LINE='${TEST_TEMP_DIR}/dir\ '
-    READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file'
-    assert_bash_completions '${TEST_TEMP_DIR}/dir\ ' '${TEST_TEMP_DIR}/dir to file' "${READLINE_EXPE}"
+    READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file/'
+    assert_bash_completions '${TEST_TEMP_DIR}/dir\ ' '${TEST_TEMP_DIR}/dir to file/' "${READLINE_EXPE}"
 
     READLINE_LINE='${TEST_TEMP_DIR}/dir\ to\ file/another\ d/and\ another\ one\ why\ not'
     READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file/another\ dir2\ folder/and\ another\ one\ why\ not'
     assert_bash_completions '${TEST_TEMP_DIR}/dir\ to\ file/another\ d' \
-                            '${TEST_TEMP_DIR}/dir to file/another dir2 folder' \
+                            '${TEST_TEMP_DIR}/dir to file/another dir2 folder/' \
                             "${READLINE_EXPE}" 40
 }
 
+# Uses __bcm__dirs
 function test_quoted_dir_completion() {
     guard_interactive_mode || return
     local READLINE_LINE="" READLINE_EXPE=""
@@ -172,24 +224,26 @@ function test_quoted_dir_completion() {
     create_test_file "dir to file2"
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
-    READLINE_LINE='/'
-    READLINE_EXPE='/etc'
-    assert_bash_completions '/' '/etc' "${READLINE_EXPE}"
+    READLINE_LINE='"/'
+    READLINE_EXPE='"/etc/'
+    assert_bash_completions '/' '/etc/' "${READLINE_EXPE}"
 
     READLINE_LINE='"${TEST_TEMP_DIR}/dir'
-    READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file'
-    assert_bash_completions '${TEST_TEMP_DIR}/dir' '${TEST_TEMP_DIR}/dir to file' "${READLINE_EXPE}"
+    READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file/'
+    assert_bash_completions '${TEST_TEMP_DIR}/dir' '${TEST_TEMP_DIR}/dir to file/' "${READLINE_EXPE}"
 
     READLINE_LINE='"${TEST_TEMP_DIR}/dir '
-    READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file'
-    assert_bash_completions '${TEST_TEMP_DIR}/dir ' '${TEST_TEMP_DIR}/dir to file' "${READLINE_EXPE}"
+    READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file/'
+    assert_bash_completions '${TEST_TEMP_DIR}/dir ' '${TEST_TEMP_DIR}/dir to file/' "${READLINE_EXPE}"
 
     READLINE_LINE='"${TEST_TEMP_DIR}/dir to file/another d/and another one why not"'
     READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file/another dir2 folder/and another one why not"'
     assert_bash_completions '${TEST_TEMP_DIR}/dir to file/another d' \
-                            '${TEST_TEMP_DIR}/dir to file/another dir2 folder' \
+                            '${TEST_TEMP_DIR}/dir to file/another dir2 folder/' \
                             "${READLINE_EXPE}" 38
 }
+
+# Uses __bcm__dirs
 function test_executable_file_completion() {
     guard_interactive_mode || return
     local READLINE_LINE="" READLINE_EXPE=""
@@ -202,11 +256,11 @@ function test_executable_file_completion() {
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='${TEST_TEMP_DIR}/dir\ to\ file/'
-    READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file/test.sh'
+    READLINE_EXPE='${TEST_TEMP_DIR}/dir\ to\ file/test.sh '
     assert_bash_completions '${TEST_TEMP_DIR}/dir\ to\ file/' '${TEST_TEMP_DIR}/dir to file/test.sh' "${READLINE_EXPE}"
 
     READLINE_LINE='"${TEST_TEMP_DIR}/dir to file/'
-    READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file/test.sh'
+    READLINE_EXPE='"${TEST_TEMP_DIR}/dir to file/test.sh '
     assert_bash_completions '${TEST_TEMP_DIR}/dir to file/' '${TEST_TEMP_DIR}/dir to file/test.sh' "${READLINE_EXPE}"
 }
 
@@ -215,11 +269,11 @@ function test_command_after_pipe() {
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='date | hist'
-    READLINE_EXPE='date | history'
+    READLINE_EXPE='date | history '
     assert_bash_completions 'hist' 'history' "${READLINE_EXPE}"
 
     READLINE_LINE='git status | $(cat /etc/group | le)'
-    READLINE_EXPE='git status | $(cat /etc/group | less)'
+    READLINE_EXPE='git status | $(cat /etc/group | less )'
     assert_bash_completions 'le' 'less' "${READLINE_EXPE}" 34
 }
 
@@ -228,7 +282,7 @@ function test_command_substitution_bash_5.3() {
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='current_date=${ d'
-    READLINE_EXPE='current_date=${ date'
+    READLINE_EXPE='current_date=${ date '
     assert_bash_completions 'd' 'date' "${READLINE_EXPE}"
 
     READLINE_LINE='current_date=${ date | gre ; }'
@@ -285,19 +339,19 @@ function test_arithmetic_expressions() {
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     local -i num1=3 numeric_val=10 MAX_VALUE=99
     READLINE_LINE='echo $(('
-    READLINE_EXPE='echo $((num1'
+    READLINE_EXPE='echo $((num1 '
     assert_bash_completions '' 'num1' "${READLINE_EXPE}" 8 CTX_ARITHMETIC
 
     READLINE_LINE='echo $((num1+'
-    READLINE_EXPE='echo $((num1+MAX_VALUE'
+    READLINE_EXPE='echo $((num1+MAX_VALUE '
     assert_bash_completions '' 'MAX_VALUE' "${READLINE_EXPE}"
 
     READLINE_LINE='echo $((num1+((val)/num))'
-    READLINE_EXPE='echo $((num1+((val)/numeric_val))'
+    READLINE_EXPE='echo $((num1+((val)/numeric_val ))'
     assert_bash_completions 'num' 'numeric_val' "${READLINE_EXPE}" 23
 
     READLINE_LINE='echo "$(( num1 | ))"'
-    READLINE_EXPE='echo "$(( num1 | numeric_val))"'
+    READLINE_EXPE='echo "$(( num1 | numeric_val ))"'
     assert_bash_completions '' 'numeric_val' "${READLINE_EXPE}" 17 CTX_ARITHMETIC
 
     READLINE_LINE='(( num1++, ++ ))'
@@ -316,10 +370,10 @@ function test_condition_expressions() {
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     create_test_file "condition"{1..3}.txt
     local -i BASH_MIN_VERSION=5
-    pushd "${TEST_TEMP_DIR}" &> /dev/null
+    push_test_dir
 
     READLINE_LINE='[[ -d '
-    READLINE_EXPE='[[ -d condition3.txt'
+    READLINE_EXPE='[[ -d condition3.txt '
     assert_bash_completions '' 'condition3.txt' "${READLINE_EXPE}" '' CTX_CONDITION
 
     READLINE_LINE='"[[ -d  ]]"'
@@ -335,10 +389,10 @@ function test_condition_expressions() {
     assert_bash_completions 'BASH_VERS' 'BASH_VERSINFO' "${READLINE_EXPE}" 38 CTX_VAR_TYPE1
 
     READLINE_LINE='"[[ $BASH_MIN_VERSION -le "${BASH_VERSINFO}" && (-d ) ]]"'
-    READLINE_EXPE='"[[ $BASH_MIN_VERSION -le "${BASH_VERSINFO}" && (-d condition1.txt) ]]"'
+    READLINE_EXPE='"[[ $BASH_MIN_VERSION -le "${BASH_VERSINFO}" && (-d condition1.txt ) ]]"'
     assert_bash_completions '' 'condition1.txt' "${READLINE_EXPE}" 52 CTX_CONDITION
 
-    popd &> /dev/null
+    pop_test_dir
 }
 
 function test_complete_in_process_substitution() {
@@ -354,7 +408,7 @@ function test_complete_in_process_substitution() {
     assert_bash_completions 'git l' 'log ' "${READLINE_EXPE}" 10
 
     READLINE_LINE='cat <(git l origin; hi) | sed "s/a/f/g"'
-    READLINE_EXPE='cat <(git l origin; history) | sed "s/a/f/g"'
+    READLINE_EXPE='cat <(git l origin; history ) | sed "s/a/f/g"'
     assert_bash_completions 'hi' 'history' "${READLINE_EXPE}" 20
 }
 
@@ -363,11 +417,11 @@ function test_redirect_input_output_substitution() {
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='cat some_file > /etc/pass'
-    READLINE_EXPE='cat some_file > /etc/passwd'
+    READLINE_EXPE='cat some_file > /etc/passwd '
     assert_bash_completions 'cat some_file > /etc/pass' '/etc/passwd' "${READLINE_EXPE}"
 
     READLINE_LINE='cat $( echo "$some_file" ) >> /etc/pass'
-    READLINE_EXPE='cat $( echo "$some_file" ) >> /etc/passwd'
+    READLINE_EXPE='cat $( echo "$some_file" ) >> /etc/passwd '
     assert_bash_completions 'cat $( echo "$some_file" ) >> /etc/pass' '/etc/passwd' "${READLINE_EXPE}"
 
     _number=10
@@ -376,7 +430,7 @@ function test_redirect_input_output_substitution() {
     assert_bash_completions '_numb' '_number' "${READLINE_EXPE}"
 
     READLINE_LINE='bc <<< "$(hist'
-    READLINE_EXPE='bc <<< "$(history'
+    READLINE_EXPE='bc <<< "$(history '
     assert_bash_completions 'hist' 'history' "${READLINE_EXPE}"
 }
 
@@ -475,7 +529,7 @@ function test_ansi_c_quotes() {
 
 function test_opt_param_assignment() {
     guard_interactive_mode || return
-    pushd "${TEST_TEMP_DIR}" &> /dev/null
+    push_test_dir
     local READLINE_LINE="" READLINE_EXPE=""
     local IFS=$'\n' # directories may contain spaces
     create_test_file "input.txt" "output.txt" "extra.txt"
@@ -485,11 +539,11 @@ function test_opt_param_assignment() {
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
     READLINE_LINE='dd if='
-    READLINE_EXPE='dd if=input.txt'
+    READLINE_EXPE='dd if=input.txt '
     assert_bash_completions "dd if=" 'input.txt' "${READLINE_EXPE}"
 
     READLINE_LINE='dd if=input.txt of='
-    READLINE_EXPE='dd if=input.txt of=output.txt'
+    READLINE_EXPE='dd if=input.txt of=output.txt '
     assert_bash_completions 'dd if=input.txt of=' 'output.txt' "${READLINE_EXPE}"
 
     READLINE_LINE='dd if=${TEST_T} of='
@@ -497,7 +551,7 @@ function test_opt_param_assignment() {
     assert_bash_completions 'TEST_T' 'TEST_TEMP_DIR' "${READLINE_EXPE}" 13
 
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/ of='
-    READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file of='
+    READLINE_EXPE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/ of='
     assert_bash_completions 'dd if=${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/spaced dir file' "${READLINE_EXPE}" 23
 
     READLINE_LINE='dd if=${TEST_TEMP_DIR}/spaced\ dir\ file/ of='
@@ -511,18 +565,19 @@ function test_opt_param_assignment() {
 
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
+    # Uses __bcm__files
     READLINE_LINE='dd if="${TEST_TEMP_DIR}/ of='
-    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file of='
+    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/ of='
     assert_bash_completions '${TEST_TEMP_DIR}/' \
-                            '${TEST_TEMP_DIR}/spaced dir file' "${READLINE_EXPE}" 24
+                            '${TEST_TEMP_DIR}/spaced dir file/' "${READLINE_EXPE}" 24
 
     READLINE_LINE='dd if="${TEST_TEMP_DIR}/spaced dir file/d" of='
-    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/disk.txt" of='
+    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/disk.txt " of='
     assert_bash_completions '${TEST_TEMP_DIR}/spaced dir file/d' \
                             '${TEST_TEMP_DIR}/spaced dir file/disk.txt' "${READLINE_EXPE}" 41
 
     READLINE_LINE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/" of=output.txt'
-    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt" of=output.txt'
+    READLINE_EXPE='dd if="${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt " of=output.txt'
     assert_bash_completions '${TEST_TEMP_DIR}/spaced dir file/even deeper dir/' \
                             '${TEST_TEMP_DIR}/spaced dir file/even deeper dir/here is the file.txt'\
                             "${READLINE_EXPE}" 56
@@ -533,12 +588,13 @@ function test_opt_param_assignment() {
                             '${TEST_TEMP_DIR}/spaced\ dir\ file/even\ deeper\ dir/here is the file.txt' \
                             "${READLINE_EXPE}" 59
 
-    popd &> /dev/null
+    pop_test_dir
 }
 
 #TODO: implement file/directories completions with regular linux commands (cat/cd/grep)
 function test_nasty_names() {
     guard_interactive_mode || return
+    push_test_dir
     clean_test_dir
     create_test_dir  'wh[e]r3? is \\the$!/<int>maín(args, name="jehú"){}'
     create_test_file 'wh[e]r3? is \\the$!/<int>maín(args, name="jehú"){}/it'\''_a_file&|;` (v2)*.7z'
@@ -546,21 +602,21 @@ function test_nasty_names() {
 
     #                        1         2         3         4         5         6         7         8         9
     #              0123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789_123456789
+    # Uses __bcm__files
     READLINE_LINE='cat ${TEST_TEMP_DIR}/'
-    READLINE_EXPE='cat ${TEST_TEMP_DIR}/\ is\ space.txt'
+    READLINE_EXPE='cat ${TEST_TEMP_DIR}/\ is\ space.txt '
     assert_bash_completions 'cat ${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/ is space.txt' "${READLINE_EXPE}"
 
-    pushd "${TEST_TEMP_DIR}" &> /dev/null
     READLINE_LINE='./'
-    READLINE_EXPE="./wh\[e\]r3\?\ is\ \\\\\\\\the\\$\!"
-    assert_bash_completions './' './wh[e]r3? is \\the$!' "${READLINE_EXPE}"
+    READLINE_EXPE="./wh\[e\]r3\?\ is\ \\\\\\\\the\$\!/"
+    assert_bash_completions './' './wh[e]r3? is \\the$!/' "${READLINE_EXPE}"
 
     READLINE_LINE="./wh\[e\]r3\?\ is\ \\\\\\\\the\$\!/"
-    READLINE_EXPE='./wh\[e\]r3\?\ is\ \\\\the$\!/\<int\>maín\(args\,\ name=\"jehú\"\)\{\}'
+    READLINE_EXPE='./wh\[e\]r3\?\ is\ \\\\the$\!/\<int\>maín\(args\,\ name=\"jehú\"\)\{\}/'
     assert_bash_completions './wh\[e\]r3\?\ is\ \\\\the$\!/' \
-        './wh\[e\]r3\?\ is\ \\\\the$\!/<int>maín(args, name="jehú"){}' \
+        './wh[e]r3? is \\the$!/<int>maín(args, name="jehú"){}/' \
         "${READLINE_EXPE}"
-    popd &> /dev/null
+    pop_test_dir
 }
 
 function test_cd_completion_with_varname() {
@@ -570,11 +626,11 @@ function test_cd_completion_with_varname() {
 
     local READLINE_LINE="" READLINE_EXPE=""
     READLINE_LINE='cd $TEST_TEMP_DIR/'
-    READLINE_EXPE='cd $TEST_TEMP_DIR/test_dir1'
+    READLINE_EXPE='cd $TEST_TEMP_DIR/test_dir1/'
     assert_bash_completions 'cd $TEST_TEMP_DIR/' '$TEST_TEMP_DIR/test_dir1' "${READLINE_EXPE}"
 
     READLINE_LINE='cd ${TEST_TEMP_DIR}/'
-    READLINE_EXPE='cd ${TEST_TEMP_DIR}/test_dir1'
+    READLINE_EXPE='cd ${TEST_TEMP_DIR}/test_dir1/'
     assert_bash_completions 'cd ${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/test_dir1' "${READLINE_EXPE}"
 }
 

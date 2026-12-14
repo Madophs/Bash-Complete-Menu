@@ -1,11 +1,26 @@
 #!/usr/bin/bash
 
+[[ -v __bcm__utils_header ]] && return
+
+declare -gri __bcm__utils_header=1
+declare -gi BCM_AUTOSPACE=1
+
 TEST_TEMP_DIR="/tmp/test_menu_complete"
+
+declare -gri __bcm__in_bash_complete_menu=1
 
 mkdir -p "${TEST_TEMP_DIR}"
 
 function clean_test_dir() {
     rm -rf "${TEST_TEMP_DIR:?}"/*
+}
+
+function push_test_dir() {
+    pushd "${TEST_TEMP_DIR}" &> /dev/null
+}
+
+function pop_test_dir() {
+    popd &> /dev/null
 }
 
 function create_test_file() {
@@ -44,6 +59,7 @@ function assert_bash_completions() {
     local expected_readline_completion="${3}"
     local -i READLINE_POINT=${4:-${#READLINE_LINE}}
     local expected_command_context="${5}"
+    local expected_completions="${6}" # array reference
     local command_at_cursor="" command_context=""
     local -i comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
     local -i comp_fullquote=0 comp_noquote=0 comp_nosort=0 comp_nospace=0 comp_plusdirs=0
@@ -53,7 +69,11 @@ function assert_bash_completions() {
 
     __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
     __get_completions "${command_at_cursor}"
-    fwktest_assert_string_equals "${expected_command_at_cursor}" "${command_at_cursor}"
+    if [[ -n "${expected_completions}" ]]
+    then
+        fwktest_assert_array_same complist "${expected_completions}"
+    fi
+    fwktest_assert_string_equals "${command_at_cursor}" "${expected_command_at_cursor}"
     if [[ "${expected_value_in_completions}" != '' ]]
     then
         fwktest_assert_array_contains complist "${expected_value_in_completions}"
@@ -74,7 +94,7 @@ function guard_interactive_mode() {
     case $- in
         *i*) ;;
         *)
-            echo -e "${__BLUE}[${__YELLOW}WARNING${__BLK}${__BLUE}]${__CYAN} ${FUNCNAME[1]}${__BLK}:skipping interactive test cases! Please run: bash -i ./test.sh"
+            echo -e "${__BLUE}[${__YELLOW}WARNING${__BLK}${__BLUE}]${__CYAN} ${FUNCNAME[1]}${__BLK}:skipping interactive test cases! Please run: bash -i ./run_tests.sh"
             return 1
             ;;
     esac
