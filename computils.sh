@@ -6,28 +6,86 @@
 # These functions are not intended to replace compgen entirely
 # but complement fallbacks and trivial cases
 
+compopt() {
+    if (( ! __bcm__in_bash_complete_menu ))
+    then
+        builtin compopt "${@}"
+        return
+    fi
+    local -i opt=0
+    while (( $# ))
+    do
+        case "${1}" in
+            -o)             opt=1                   ;;
+            +o)             opt=0                   ;;
+            "bashdefault")  comp_bashdefault=opt    ;;
+            "default")      comp_default=opt        ;;
+            "dirnames")     comp_dirnames=opt       ;;
+            "filenames")    comp_filenames=opt      ;;
+            "fullquote")    comp_fullquote=opt      ;;
+            "noquote")      comp_noquote=opt        ;;
+            "nosort")       comp_nosort=opt         ;;
+            "nospace")      comp_nospace=opt        ;;
+            "plusdirs")     comp_plusdirs=opt       ;;
+        esac
+        shift
+    done
+}
+
+function __bcm__escape() {
+    local -n __bcm__escaped_ref=${1}
+    local str=${2}
+
+    if (( comp_fullquote ))
+    then
+        printf -v __bcm__escaped_ref "%q" "${str}"
+        return
+    fi
+
+    local -r var_type_regex='(\$\{[a-zA-Z0-9_]*\}|\$[a-zA-Z0-9_]*)'
+    if [[ "${str}" =~  ${var_type_regex} ]]
+    then
+        local -a matches=("${BASH_REMATCH[0]}")
+        str=${str/"${BASH_REMATCH[0]}"/__bcm__madophs}
+        while [[ "${str}" =~  ${var_type_regex} ]]
+        do
+            matches+=("${BASH_REMATCH[0]}")
+            str=${str/"${BASH_REMATCH[0]}"/__bcm__madophs}
+        done
+        printf -v __bcm__escaped_ref "%q" "${str}"
+        local item
+        for item in "${matches[@]}"
+        do
+            __bcm__escaped_ref=${__bcm__escaped_ref/__bcm__madophs/"${item}"}
+        done
+    else
+        printf -v __bcm__escaped_ref "%q" "${str}"
+    fi
+}
+
 function __bcm__expand_path() {
     local -n __bcm__expanded_path_ref=${1}
     local path=${2}
-
+    local -i is_expansion=0
     if [[ "${path:0:2}" == '~/' ]]
     then
         path=${HOME}/${path:2}
+        (( is_expansion = 1 ))
     elif [[ "${path}" == '~' ]]
     then
         path="${HOME}"
+        (( is_expansion = 1 ))
     fi
 
     if [[ -z "${path}" || "${path}" != *"$"* ]]
     then
         __bcm__expanded_path_ref="${path}"
-        return 0 # expansion not need it
+        return ${is_expansion}
     fi
 
     local -
     local IFS='/'
     set -f
-    local -i is_expansion=0
     local -a tokens=(${path}) elements=()
     for element in "${tokens[@]}"
     do
@@ -71,6 +129,7 @@ function __bcm__files() {
         path=${path//\\/}
         path=${path//$'\x1f'/\\}
     fi
+
     local expanded_path=""
     __bcm__expand_path expanded_path "${path}"
     local -i is_expanded=$?
@@ -120,6 +179,13 @@ function __bcm__dirs() {
 
     (( is_nullglob_enabled )) || shopt -s nullglob
     (( is_dotglob_enabled ))  || shopt -s dotglob
+
+    if [[ "${path}" == *\\* ]]
+    then
+        path=${path//\\\\/$'\x1f'}
+        path=${path//\\/}
+        path=${path//$'\x1f'/\\}
+    fi
 
     __bcm__expand_path expanded_path "${path}"
     local is_expanded=$?

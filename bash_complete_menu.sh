@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 
-: "${BASH_COMP_INPUT_TIMEOUT:=0.05}"        # 50ms is enough room to capture special chars on low end PCs
-: "${BASH_COMP_OUTPUT_BUFFERING:=1}"        # Buffering prevents flickering and tearing on low-end PCs or certain terminals
-: "${BASH_COMP_AUTO_SPACE:=0}"              # Appends a space after completions, disabled as I don't use it.
+: "${BCM_INPUT_TIMEOUT:=0.05}"      # 50ms is enough room to capture special chars on low end PCs
+: "${BCM_OUTPUT_BUFFERING:=1}"      # Buffering prevents flickering and tearing on low-end PCs or certain terminals
+: "${BCM_AUTOSPACE:=1}"             # Appends a space after completions, disabled as I don't use it.
 
-declare -gi BASH_COMP_OUTPUT_BUFFERING
-declare -gi BASH_COMP_AUTO_SPACE
+declare -gi BCM_OUTPUT_BUFFERING
+declare -gi BCM_AUTOSPACE
 
 declare -gi __BCM__COMP_FUNC_LOADER_TYPE=0
 declare -gi __BCM__COMPLETION_AVAIL=0
@@ -227,28 +227,6 @@ function __get_completions() {
     comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
     comp_fullquote=0 comp_noquote=0 comp_nosort=0 comp_nospace=0 comp_plusdirs=0
 
-    #shellcheck disable=SC2329
-    compopt() {
-        local -i opt=0
-        while (( $# ))
-        do
-            case "${1}" in
-                -o)             opt=1                   ;;
-                +o)             opt=0                   ;;
-                "bashdefault")  comp_bashdefault=opt    ;;
-                "default")      comp_default=opt        ;;
-                "dirnames")     comp_dirnames=opt       ;;
-                "filenames")    comp_filenames=opt      ;;
-                "fullquote")    comp_fullquote=opt      ;;
-                "noquote")      comp_noquote=opt        ;;
-                "nosort")       comp_nosort=opt         ;;
-                "nospace")      comp_nospace=opt        ;;
-                "plusdirs")     comp_plusdirs=opt       ;;
-            esac
-            shift
-        done
-    }
-
     local IFS=$' \t\n'
     local compfunc COMP_CWORD COMP_LINE COMP_POINT COMP_WORDS COMPREPLY=()
     COMP_LINE="${*}"
@@ -262,7 +240,6 @@ function __get_completions() {
             COMP_WORDS+=('')
         fi
         (( ${#COMP_WORDS[@]} == 0 )) && COMP_WORDS+=('')
-        # COMP_CWORD is supposed to hold the word's index where the cursor is at instead of words' count (bash docs are awful)
         COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
 
         if __bcm__comp_load compfunc "${COMP_WORDS[0]}";
@@ -270,40 +247,42 @@ function __get_completions() {
             local cmd=${COMP_WORDS[0]} cur=${COMP_WORDS[COMP_CWORD]} prev=""
             (( COMP_CWORD > 1 )) && prev=${COMP_WORDS[COMP_CWORD-1]}
             COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
+
+            # Call the famous complete function
             ${compfunc} "${cmd}" "${cur}" "${prev}" 2> /dev/null
+
+            if (( comp_plusdirs ))
+            then
+                local -a plusdirs_arr=()
+                __bcm__dirs plusdirs_arr "${COMP_WORDS[COMP_CWORD]}"
+                COMPREPLY+=("${plusdirs_arr[@]}")
+                (( comp_dirnames = 0 ))
+            fi
+
+            if (( ! ${#COMPREPLY[@]} )) && (( comp_bashdefault || comp_default || comp_dirnames ))
+            then
+                if (( comp_bashdefault || comp_default ))
+                then
+                    __bcm__files COMPREPLY "${COMP_WORDS[COMP_CWORD]}"
+                else
+                    __bcm__dirs COMPREPLY "${COMP_WORDS[COMP_CWORD]}"
+                fi
+            fi
         elif [[ "${COMP_LINE}" == '' ]]
         then
-            COMPREPLY=( "$(compgen -d "${COMP_LINE}")" )
+            #COMPREPLY=( "$(compgen -d "${COMP_LINE}")" )
+            __bcm__dirs COMPREPLY
         elif (( ${#COMP_WORDS[@]} == 1 ))
         then
-            if [[ ${COMP_LINE} == *\\* ]]
+            if [[ ${COMP_LINE} == */* ]]
             then
-                local -i is_complex_regex=0
-                COMP_LINE="${*}"
-                if [[ "${COMP_LINE}" =~ \\\\ ]]
-                then
-                    # escape escapes as compgen -f will unescape them for further processing
-                    COMP_LINE="${COMP_LINE//\\/\\\\}"
-                    is_complex_regex=1
-                else
-                    COMP_LINE="${*}"
-                    # compgen -c need unescape spaces to work properly, -d does not
-                    COMP_LINE="${COMP_LINE//\\ / }"
-                fi
-                if (( is_complex_regex ))
-                then
-                    COMPREPLY=( "$(compgen -f -- "${COMP_LINE}")" )
-                else
-                    #TODO: replace with my own custom compgen -d as it's behavior is inconsistent with escaping
-                    # and I don't want to call compgen multiple times and merge the results.
-                    COMPREPLY=( "$(compgen -d -c -- "${COMP_LINE}")" )
-                fi
+                __bcm__files COMPREPLY "${COMP_LINE}" 1
             else
                 COMPREPLY=( "$(compgen -c -v "${COMP_LINE}")" )
             fi
         else
             COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
-            COMPREPLY=( "$(compgen -f "${COMP_WORDS[-1]}")" )
+            __bcm__files COMPREPLY "${COMP_WORDS[-1]}"
         fi
     else
         IFS=$'\n'
@@ -311,24 +290,37 @@ function __get_completions() {
             CTX_REGULAR_STR)
                 if [[ "${COMP_LINE}" == "" ]]
                 then
-                    COMPREPLY=( "$(compgen -d)" )
+                    __bcm__dirs COMPREPLY ""
                 elif [[ "${READLINE_LINE:command_parent_pos:1}" == '"' ]]
                 then
-                    COMPREPLY=( "$(compgen -d -c -- "${COMP_LINE}")" )
+                    __bcm__files COMPREPLY "${COMP_LINE}" 1
                 else
-                    COMPREPLY=( "$(compgen -f -- "${COMP_LINE}")" )
+                    __bcm__files COMPREPLY "${COMP_LINE}"
                 fi
                 ;;
             CTX_VAR_TYPE*|CTX_ARITHMETIC)
                 COMPREPLY=( "$(compgen -v "${COMP_LINE}")" )
                 ;;
             CTX_CONDITION)
-                COMPREPLY=( "$(compgen -f "${COMP_LINE}")" )
+                __bcm__files COMPREPLY "${COMP_LINE}"
                 ;;
         esac
     fi
 
-    mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u)
+    # TODO: Avoid adding ([0]="") to complist when COMPREPLY is empty with improved code refactoring
+    if (( ! ${#COMPREPLY[@]} ))
+    then
+        complist=()
+        return
+    fi
+
+    # TODO:use only complist if nosort is required
+    if (( comp_nosort ))
+    then
+        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}")
+    else
+        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u)
+    fi
 }
 
 function __insert_completion_into_readline() {
@@ -348,70 +340,60 @@ function __insert_completion_into_readline() {
         [[ "${READLINE_LINE:i:1}" == " "  && "${READLINE_LINE:i-1:1}" != '\' ]] && break
         [[ "${READLINE_LINE:i:1}" == "/" && "${command_context}" == CTX_COMMAND ]] && break
         [[ "${READLINE_LINE:i:1}" == "=" && "${completion}" != */* ]] && break
+        [[ "${READLINE_LINE:i:1}" == ":" && "${completion}" != *:* ]] && break
     done
 
-    local completion_prefix=""
     if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:command_at_cursor_pos_end:1}" != '}' ]]
     then
         completion+="}"
-    elif [[ "${command_context}" != CTX_REGULAR_STR && "${completion: -1}" != ' ' ]]
+    elif (( ! comp_noquote )) && [[ "${command_context}" != CTX_REGULAR_STR && "${completion: -1}" != ' ' ]]
     then
-        # TODO: handle ~ edge cases properly
-        # NOTE: for now I'll be treating ~ as $HOME and not escape it
-        local -r var_type_regex='\$\{?[a-zA-Z0-9_]+\}?'
         if [[ "${completion}" == */* ]]
         then
             local -i has_trailing_slash=0
             if [[ "${completion: -1}" == '/' ]]
             then
-                completion=${completion:0:-1}
-                completion_prefix="${completion%/*}/"
+                completion=${completion%/}
                 completion=${completion##*/}
                 has_trailing_slash=1
             else
-                completion_prefix="${completion%/*}/"
                 completion=${completion##*/}
             fi
-            if [[ ! "${completion}" =~  ^${var_type_regex}$ ]]
-            then
-                printf -v completion "%q" "${completion}"
-                [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
-            fi
+            __bcm__escape completion "${completion}"
             (( has_trailing_slash )) && completion+='/'
         else
-            if [[ "${completion}" =~  ${var_type_regex} ]]
-            then
-                local -a matches=("${BASH_REMATCH[0]}")
-                completion=${completion/"${BASH_REMATCH[0]}"/__bcm__}
-                while [[ "${completion}" =~  ${var_type_regex} ]]
-                do
-                    matches+=("${BASH_REMATCH[0]}")
-                    completion=${completion/"${BASH_REMATCH[0]}"/__bcm__}
-                done
-                printf -v completion "%q" "${completion}"
-                while (( ${#matches[@]} ))
-                do
-                    completion=${completion/__bcm__/"${matches[-1]}"}
-                    unset 'matches[-1]'
-                    matches=( "${matches[@]}" )
-                done
-            else
-                printf -v completion "%q" "${completion}"
-                [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
-            fi
+            __bcm__escape completion "${completion}"
+            [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
         fi
+    fi
+
+    if (( comp_filenames || comp_dirnames )) &&
+       [[ "${completion: -1}" != '/' && "${command_context}" == CTX_COMMAND ]]
+    then
+        local expanded_completion
+        __bcm__expand_path expanded_completion "${complist[complist_index]}"
+        #TODO: test this more in depth
+        expanded_completion=${expanded_completion//\\\\/$'\x1f'}
+        expanded_completion=${expanded_completion//\\/}
+        expanded_completion=${expanded_completion//$'\x1f'/\\}
+        [[ -d "${expanded_completion}" ]] && completion+='/'
+    fi
+
+    if [[ "${completion: -1}" == '/' && "${READLINE_LINE:command_at_cursor_pos_end:1}" == '/' ]]
+    then
+        (( ++command_at_cursor_pos_end ))
+    fi
+
+    if (( BCM_AUTOSPACE && !comp_nospace )) &&
+       [[ "${completion: -1}" != [[:space:]/=:] ]] &&
+       [[ "${command_context}" != CTX_VAR_TYPE* ]]
+    then
+        completion+=' '
     fi
 
     if [[ "${completion: -1}" == ' ' && "${READLINE_LINE:command_at_cursor_pos_end:1}" == ' ' ]]
     then
         (( ++command_at_cursor_pos_end ))
-    fi
-
-    if [[ "${completion: -1}" != '/' && "${command_context}" == CTX_COMMAND ]]
-    then
-        local expanded_completion
-        __bcm__expand_path expanded_completion "${completion_prefix}${completion}"
-        [[ -d "${expanded_completion}" ]] && completion+='/'
     fi
 
     READLINE_LINE=${READLINE_LINE:0:i+1}${completion}${READLINE_LINE:command_at_cursor_pos_end}
@@ -427,7 +409,7 @@ function __input_handling() {
     # Capture trailing characters (arrow keys/Home/End)
     if [[ "${key}" == $'\e' ]]
     then
-        read -r -s -N 2 -t "${BASH_COMP_INPUT_TIMEOUT}" key2
+        read -r -s -N 2 -t "${BCM_INPUT_TIMEOUT}" key2
         key+=${key2}
     fi
     case "${key}" in
@@ -594,10 +576,11 @@ function __print_completions() {
 
     local file_ext="" expanded_path=""
     local file="" dir_prefix="" dir_prefix_prev=""
-    local -i is_dir_prefix=0
+    local -i is_dir_prefix=0 is_dir=0
     for (( ; ci<cend; ++ci ))
     do
         #TODO: improve directory coloring currently is a performance killer on large directories
+        #NOTE: even if -o filenames or -o plusdirs is not set we will try to colorize and valid directory
         if [[ "${complist[ci]: -1}" != '/' ]]
         then
             if [[ "${complist[ci]}" == */* ]]
@@ -610,15 +593,17 @@ function __print_completions() {
                     __bcm__expand_path expanded_path "${dir_prefix}"
                     [[ -d "${expanded_path}" ]] && is_dir_prefix=1 || is_dir_prefix=0
                 fi
-                (( is_dir_prefix )) && [[ -d "${expanded_path}/${file}" ]] && complist[ci]+='/'
+                (( is_dir_prefix )) && [[ -d "${expanded_path}/${file}" ]] && (( is_dir = 1 ))
             else
-                [[ -d "${complist[ci]}" ]] && complist[ci]+='/'
+                [[ -d "${complist[ci]}" ]] && (( is_dir = 1 ))
             fi
+            (( is_dir && comp_filenames )) && complist[ci]+='/'
         fi
 
-        if [[ "${complist[ci]: -1}" == '/' ]]
+        if (( is_dir )) || [[ "${complist[ci]: -1}" == '/' ]]
         then
             cl[${ci}]=${__BCM__COLORS_MAP['/']}"%s"$'\e[0m'
+            (( is_dir = 0 ))
         else
             file_ext=${complist[ci]##*[./]}
             file_ext=${file_ext% }
@@ -649,7 +634,7 @@ function __print_completions() {
         done
     fi
 
-    if (( BASH_COMP_OUTPUT_BUFFERING ))
+    if (( BCM_OUTPUT_BUFFERING ))
     then
         buffer_params=(-v 'buffer[b++]')
     elif (( start_index != start_index_prev || end_index_prev != end_index_prev ))
@@ -702,7 +687,7 @@ function __print_completions() {
         printf "${buffer_params[@]}" "${a1[c==nc]}"$'\e'"[$((c=c>=nc?0:c,(w*c++)+1))G${cl[$((i++))]}" "${complist[j++]}"
     fi
 
-    if (( BASH_COMP_OUTPUT_BUFFERING ))
+    if (( BCM_OUTPUT_BUFFERING ))
     then
         local IFS=''
         printf "%s" "${buffer[*]}"
@@ -741,6 +726,9 @@ function bash_complete_menu() {
     # Create some space if we're at the very bottom
     # scroll down to create space, them move cursor up
     (( crow == LINES )) && printf "\e[1S\e[1A"
+
+    # Used by internal wrappers
+    local -ri __bcm__in_bash_complete_menu=1
 
     # compopt options
     local -i comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
