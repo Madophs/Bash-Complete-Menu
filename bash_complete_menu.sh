@@ -240,7 +240,7 @@ function __bcm__get_completions() {
         (( ${#COMP_WORDS[@]} == 0 )) && COMP_WORDS+=('')
         COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
 
-        if __bcm__comp_load compfunc "${COMP_WORDS[0]}";
+        if (( ${#COMP_WORDS[@]} > 1)) && __bcm__comp_load compfunc "${COMP_WORDS[0]}";
         then
             local cmd=${COMP_WORDS[0]} cur=${COMP_WORDS[COMP_CWORD]} prev=""
             (( COMP_CWORD > 1 )) && prev=${COMP_WORDS[COMP_CWORD-1]}
