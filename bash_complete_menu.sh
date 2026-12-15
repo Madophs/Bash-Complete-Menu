@@ -657,6 +657,7 @@ function __print_completions() {
 }
 
 function bash_complete_menu() {
+    [[ -z "${READLINE_LINE}" ]] && return
     local user_prompt="${PS1@P}"
     user_prompt=${user_prompt##*$'\n'}
     echo -ne "${user_prompt}${READLINE_LINE}"$'\e[1G'"${__NOCURSOR}"
