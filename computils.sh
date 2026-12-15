@@ -213,6 +213,12 @@ function __bcm__find_prefix_pos() {
 
     if [[ -z "${cmd_ref}" ]]
     then
+        (( prefix_pos_ref = 0 ))
+        return
+    fi
+
+    if [[ "${cmd_ref: -1}" == ' ' && "${cmd_ref: -2:1}" != '\' && "${cmd_ctx_ref}" != CTX_REGULAR_STR ]]
+    then
         (( prefix_pos_ref = ${#cmd_ref} ))
         return
     fi

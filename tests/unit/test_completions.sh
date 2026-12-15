@@ -634,3 +634,16 @@ function test_cd_completion_with_varname() {
     assert_bash_completions 'cd ${TEST_TEMP_DIR}/' '${TEST_TEMP_DIR}/test_dir1' "${READLINE_EXPE}"
 }
 
+function test_command_share_prefix_with_completion() {
+    guard_interactive_mode || return
+    clean_test_dir
+    create_test_file "caty.txt"
+    push_test_dir
+
+    local READLINE_LINE="" READLINE_EXPE=""
+    READLINE_LINE='cat '
+    READLINE_EXPE='cat caty.txt '
+    assert_bash_completions 'cat ' 'caty.txt' "${READLINE_EXPE}"
+    pop_test_dir
+}
+
