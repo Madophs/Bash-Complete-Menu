@@ -61,11 +61,11 @@ function test_tilde() {
     assert_bash_completions "cd ~${USER}/" "~${USER}/.config" "${READLINE_EXPE}"
 
     READLINE_LINE='cd ${TEST_TEMP_DIR}/test\ dir0/'
-    READLINE_EXPE='cd ${TEST_TEMP_DIR}/test\ dir0/\~files/'
+    READLINE_EXPE='cd ${TEST_TEMP_DIR}/test\ dir0/~files/'
     assert_bash_completions 'cd ${TEST_TEMP_DIR}/test\ dir0/' '${TEST_TEMP_DIR}/test\ dir0/~files' "${READLINE_EXPE}"
 
     READLINE_LINE='cat ${TEST_TEMP_DIR}/test\ dir0/~files/'
-    READLINE_EXPE='cat ${TEST_TEMP_DIR}/test\ dir0/~files/\~trash_file.txt '
+    READLINE_EXPE='cat ${TEST_TEMP_DIR}/test\ dir0/~files/~trash_file.txt '
     assert_bash_completions 'cat ${TEST_TEMP_DIR}/test\ dir0/~files/' \
                             '${TEST_TEMP_DIR}/test\ dir0/~files/~trash_file.txt' \
                             "${READLINE_EXPE}"
@@ -79,7 +79,7 @@ function test_tilde() {
     local HOME_PREV=${HOME}
     HOME=${TEST_TEMP_DIR}
     READLINE_LINE='~/'
-    READLINE_EXPE='~/\~executable '
+    READLINE_EXPE='~/~executable '
     assert_bash_completions '~/' '~/~executable' "${READLINE_EXPE}"
     HOME=${HOME_PREV}
     pop_test_dir

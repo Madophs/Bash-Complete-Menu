@@ -61,6 +61,11 @@ function __bcm__escape() {
     else
         printf -v __bcm__escaped_ref "%q" "${str}"
     fi
+
+    if [[ "${__bcm__escaped_ref:0:2}" == '\~' ]]
+    then
+        __bcm__escaped_ref=${__bcm__escaped_ref:1}
+    fi
 }
 
 function __bcm__expand_path() {
@@ -198,6 +203,57 @@ function __bcm__dirs() {
 
     (( is_nullglob_enabled )) || shopt -u nullglob
     (( is_dotglob_enabled ))  || shopt -u dotglob
+}
+
+function __bcm__find_prefix_pos() {
+    local -n prefix_pos_ref=${1}
+    local -nr comp_ref=${2}
+    local -nr cmd_ref=${3}
+    local -nr cmd_ctx_ref=${4}
+
+    if [[ -z "${cmd_ref}" ]]
+    then
+        (( prefix_pos_ref = ${#cmd_ref} ))
+        return
+    fi
+
+    local -
+    set -f
+    local IFS=$' \t\n'
+    local -a words=()
+    if [[ "${cmd_ctx_ref}" == CTX_REGULAR_STR ]]
+    then
+        words=( "${cmd_ref}" )
+    else
+        words=( ${cmd_ref//\\ /$'\x1f'} ) words=( "${words[@]//$'\x1f'/\\ }" )
+    fi
+
+    local cword=${words[-1]}
+    if [[ "${comp_ref}" == "${cword}"* ]]
+    then
+        (( prefix_pos_ref = ${#cmd_ref} - ${#cword} ))
+        return
+    fi
+
+    local -r last_char=${cword: -1}
+    local -i comp_len=${#comp_ref} longest_prefix_len=0 cprefix_len=0
+    local -i i=$(( ${#cword} -1 )) j=0 ri=0 rj=0
+    for (( ; j<comp_len; ++j ))
+    do
+        [[ "${last_char}" !=  "${comp_ref:j:1}" ]] && continue
+        (( ri = i-1, rj = j-1, cprefix_len = 1))
+        for (( ; ri > -1 && rj > -1 ; --ri, --rj, ++cprefix_len ))
+        do
+            [[ "${cword:ri:1}" != "${comp_ref:rj:1}" ]] && break
+        done
+        # Only full completion's prefixes should be considered
+        if (( rj == -1 ))
+        then
+            (( longest_prefix_len = longest_prefix_len < cprefix_len ? cprefix_len : longest_prefix_len ))
+        fi
+    done
+
+    (( prefix_pos_ref = ${#cmd_ref} - longest_prefix_len ))
 }
 
 # Not intended to be used outside __bcm__get_completions

@@ -196,8 +196,8 @@ function __get_command_at_cursor() {
     local -i inner_cmd=$(( i - ${cmd_offset[-1]} ))
     command_at_cursor=${cmdline:${cmd_offset[-1]}:inner_cmd}
     command_at_cursor=${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}
-    command_at_cursor_pos=${cmd_offset[-1]}
-    command_at_cursor_pos+=$(( inner_cmd - ${#command_at_cursor} )) # hop leading spaces
+    command_at_cursor_start=${cmd_offset[-1]}
+    command_at_cursor_start+=$(( inner_cmd - ${#command_at_cursor} )) # hop leading spaces
 	local rest=${cmdline:i}
 	command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
 
@@ -214,7 +214,7 @@ function __get_command_at_cursor() {
                     ;;
             esac
         done
-        (( inner_cmd = command_at_cursor_pos - command_parent_pos ))
+        (( inner_cmd = command_at_cursor_start - command_parent_pos ))
         local command_parent=${cmdline:command_parent_pos:inner_cmd}
         command_parent=${command_parent#"${command_parent%%[![:space:]]*}"}
         command_parent_pos+=$(( inner_cmd - ${#command_parent} )) # hop leading spaces
@@ -327,44 +327,22 @@ function __insert_completion_into_readline() {
     local completion=${complist[complist_index]}
     [[ -z "${completion}" || "${completion}" == '' ]] && return
 
-    local -i i=$((READLINE_POINT-1))
-    local -i command_at_cursor_pos_end=$(( command_at_cursor_pos + ${#command_at_cursor} ))
+    local -i command_at_cursor_end=$(( command_at_cursor_start + ${#command_at_cursor} ))
 
-    if [[ "${command_context}" == CTX_REGULAR_STR ]]
+    if (( ! comp_noquote )) && [[ "${command_context}" == CTX_COMMAND ]]
     then
-        i=command_at_cursor_pos
+        [[ "${completion: -1}" == ' ' ]] && completion=${completion% } && (( comp_nospace = 0 ))
+        completion=${completion//\\ / }
+        __bcm__escape completion "${completion}"
     fi
 
-    for (( ; i>=command_at_cursor_pos; i-=1 ))
-    do
-        [[ "${READLINE_LINE:i:1}" == " "  && "${READLINE_LINE:i-1:1}" != '\' ]] && break
-        [[ "${READLINE_LINE:i:1}" == "/" && "${command_context}" == CTX_COMMAND ]] && break
-        [[ "${READLINE_LINE:i:1}" == "=" && "${completion}" != */* ]] && break
-        [[ "${READLINE_LINE:i:1}" == ":" && "${completion}" != *:* ]] && break
-    done
+    local -i insert_pos=0 prefix_pos=0
+    __bcm__find_prefix_pos prefix_pos completion command_at_cursor command_context
+    (( insert_pos = command_at_cursor_start + prefix_pos ))
 
-    if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:command_at_cursor_pos_end:1}" != '}' ]]
+    if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:command_at_cursor_end:1}" != '}' ]]
     then
         completion+="}"
-    elif (( ! comp_noquote )) && [[ "${command_context}" != CTX_REGULAR_STR && "${completion: -1}" != ' ' ]]
-    then
-        if [[ "${completion}" == */* ]]
-        then
-            local -i has_trailing_slash=0
-            if [[ "${completion: -1}" == '/' ]]
-            then
-                completion=${completion%/}
-                completion=${completion##*/}
-                has_trailing_slash=1
-            else
-                completion=${completion##*/}
-            fi
-            __bcm__escape completion "${completion}"
-            (( has_trailing_slash )) && completion+='/'
-        else
-            __bcm__escape completion "${completion}"
-            [[ "${completion:0:2}" == '\~' ]] && completion=${completion:1}
-        fi
     fi
 
     if (( comp_filenames || comp_dirnames )) &&
@@ -379,9 +357,9 @@ function __insert_completion_into_readline() {
         [[ -d "${expanded_completion}" ]] && completion+='/'
     fi
 
-    if [[ "${completion: -1}" == '/' && "${READLINE_LINE:command_at_cursor_pos_end:1}" == '/' ]]
+    if [[ "${completion: -1}" == '/' && "${READLINE_LINE:command_at_cursor_end:1}" == '/' ]]
     then
-        (( ++command_at_cursor_pos_end ))
+        (( ++command_at_cursor_end ))
     fi
 
     if (( BCM_AUTOSPACE && !comp_nospace )) &&
@@ -391,13 +369,13 @@ function __insert_completion_into_readline() {
         completion+=' '
     fi
 
-    if [[ "${completion: -1}" == ' ' && "${READLINE_LINE:command_at_cursor_pos_end:1}" == ' ' ]]
+    if [[ "${completion: -1}" == ' ' && "${READLINE_LINE:command_at_cursor_end:1}" == ' ' ]]
     then
-        (( ++command_at_cursor_pos_end ))
+        (( ++command_at_cursor_end ))
     fi
 
-    READLINE_LINE=${READLINE_LINE:0:i+1}${completion}${READLINE_LINE:command_at_cursor_pos_end}
-    (( READLINE_POINT = i + 1 + ${#completion} ))
+    READLINE_LINE=${READLINE_LINE:0:insert_pos}${completion}${READLINE_LINE:command_at_cursor_end}
+    (( READLINE_POINT = insert_pos + ${#completion} ))
     is_job_done=1
 }
 
@@ -748,7 +726,7 @@ function bash_complete_menu() {
 
     local -i is_completion_update_needed=1
     local command_at_cursor="" command_context=""
-    local -i command_at_cursor_pos=0 command_parent_pos=0
+    local -i command_at_cursor_start=0 command_parent_pos=0
     local -a complist=()
     local IFS=$'\n'
     while (( is_job_done == 0 ))

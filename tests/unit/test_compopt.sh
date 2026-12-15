@@ -24,11 +24,11 @@ function test_nospace() {
 function test_fullquote() {
     local READLINE_LINE="" READLINE_EXPE=""
 
-    #FIX: insert the newest completion not the last argument in a path
-    #test_candidates=$'\${tmp}/dir\[1\]'
-    #READLINE_LINE="mytest "
-    #READLINE_EXPE="mytest \${tmp}/dir[1] "
-    #assert_bash_completions "mytest " '${tmp}/dir[1]' "${READLINE_EXPE}"
+    test_opts="-o fullquote"
+    test_candidates=$'\${tmp}/dir\[1\]'
+    READLINE_LINE="mytest "
+    READLINE_EXPE='mytest \$\{tmp\}/dir\[1\] '
+    assert_bash_completions "mytest " '${tmp}/dir[1]' "${READLINE_EXPE}"
 
     test_candidates=$'\${path}file\[1\]'
     test_opts=""
