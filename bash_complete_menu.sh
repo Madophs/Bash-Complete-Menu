@@ -2,10 +2,8 @@
 
 : "${BCM_INPUT_TIMEOUT:=0.05}"      # 50ms is enough room to capture special chars on low end PCs
 : "${BCM_OUTPUT_BUFFERING:=1}"      # Buffering prevents flickering and tearing on low-end PCs or certain terminals
-: "${BCM_AUTOSPACE:=1}"             # Appends a space after completions, disabled as I don't use it.
 
 declare -gi BCM_OUTPUT_BUFFERING
-declare -gi BCM_AUTOSPACE
 
 declare -gi __BCM__COMP_FUNC_LOADER_TYPE=0
 declare -gi __BCM__COMPLETION_AVAIL=0
@@ -221,7 +219,7 @@ function __get_command_at_cursor() {
     fi
 }
 
-function __get_completions() {
+function __bcm__get_completions() {
     [[ "${command_context}" == CTX_LITERAL_STR ]] && return
 
     comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
@@ -267,22 +265,25 @@ function __get_completions() {
                 else
                     __bcm__dirs COMPREPLY "${COMP_WORDS[COMP_CWORD]}"
                 fi
+                (( comp_nosort = 1 ))
             fi
         elif [[ "${COMP_LINE}" == '' ]]
         then
-            #COMPREPLY=( "$(compgen -d "${COMP_LINE}")" )
             __bcm__dirs COMPREPLY
+            (( comp_nosort = 1 ))
         elif (( ${#COMP_WORDS[@]} == 1 ))
         then
             if [[ ${COMP_LINE} == */* ]]
             then
                 __bcm__files COMPREPLY "${COMP_LINE}" 1
+                (( comp_nosort = 1 ))
             else
                 COMPREPLY=( "$(compgen -c -v "${COMP_LINE}")" )
             fi
         else
             COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
             __bcm__files COMPREPLY "${COMP_WORDS[-1]}"
+            (( comp_nosort = 1 ))
         fi
     else
         IFS=$'\n'
@@ -297,12 +298,18 @@ function __get_completions() {
                 else
                     __bcm__files COMPREPLY "${COMP_LINE}"
                 fi
+                (( comp_nosort = 1 ))
                 ;;
-            CTX_VAR_TYPE*|CTX_ARITHMETIC)
+            CTX_VAR_TYPE*)
+                COMPREPLY=( "$(compgen -v "${COMP_LINE}")" )
+                (( comp_nospace = 1 ))
+                ;;
+            CTX_ARITHMETIC)
                 COMPREPLY=( "$(compgen -v "${COMP_LINE}")" )
                 ;;
             CTX_CONDITION)
                 __bcm__files COMPREPLY "${COMP_LINE}"
+                (( comp_nosort = 1 ))
                 ;;
         esac
     fi
@@ -323,11 +330,13 @@ function __get_completions() {
     fi
 }
 
-function __insert_completion_into_readline() {
+function __bcm__insert_completion() {
     local completion=${complist[complist_index]}
-    [[ -z "${completion}" || "${completion}" == '' ]] && return
-
-    local -i command_at_cursor_end=$(( command_at_cursor_start + ${#command_at_cursor} ))
+    if [[ -z "${completion}" ]]
+    then
+        (( is_job_done = 1 ))
+        return
+    fi
 
     if (( ! comp_noquote )) && [[ "${command_context}" == CTX_COMMAND ]]
     then
@@ -336,47 +345,16 @@ function __insert_completion_into_readline() {
         __bcm__escape completion "${completion}"
     fi
 
-    local -i insert_pos=0 prefix_pos=0
+    local -i insert_end=$(( command_at_cursor_start + ${#command_at_cursor} ))
+    local -i insert_start=0 prefix_pos=0
     __bcm__find_prefix_pos prefix_pos completion command_at_cursor command_context
-    (( insert_pos = command_at_cursor_start + prefix_pos ))
+    (( insert_start = command_at_cursor_start + prefix_pos ))
 
-    if [[ "${command_context}" == CTX_VAR_TYPE1 && "${READLINE_LINE:command_at_cursor_end:1}" != '}' ]]
-    then
-        completion+="}"
-    fi
+    __bcm__apply_pending_compopts completion command_context insert_end
 
-    if (( comp_filenames || comp_dirnames )) &&
-       [[ "${completion: -1}" != '/' && "${command_context}" == CTX_COMMAND ]]
-    then
-        local expanded_completion
-        __bcm__expand_path expanded_completion "${complist[complist_index]}"
-        #TODO: test this more in depth
-        expanded_completion=${expanded_completion//\\\\/$'\x1f'}
-        expanded_completion=${expanded_completion//\\/}
-        expanded_completion=${expanded_completion//$'\x1f'/\\}
-        [[ -d "${expanded_completion}" ]] && completion+='/'
-    fi
-
-    if [[ "${completion: -1}" == '/' && "${READLINE_LINE:command_at_cursor_end:1}" == '/' ]]
-    then
-        (( ++command_at_cursor_end ))
-    fi
-
-    if (( BCM_AUTOSPACE && !comp_nospace )) &&
-       [[ "${completion: -1}" != [[:space:]/=:] ]] &&
-       [[ "${command_context}" != CTX_VAR_TYPE* ]]
-    then
-        completion+=' '
-    fi
-
-    if [[ "${completion: -1}" == ' ' && "${READLINE_LINE:command_at_cursor_end:1}" == ' ' ]]
-    then
-        (( ++command_at_cursor_end ))
-    fi
-
-    READLINE_LINE=${READLINE_LINE:0:insert_pos}${completion}${READLINE_LINE:command_at_cursor_end}
-    (( READLINE_POINT = insert_pos + ${#completion} ))
-    is_job_done=1
+    READLINE_LINE=${READLINE_LINE:0:insert_start}${completion}${READLINE_LINE:insert_end}
+    (( READLINE_POINT = insert_start + ${#completion} ))
+    (( is_job_done = 1 ))
 }
 
 function __input_handling() {
@@ -452,8 +430,8 @@ function __input_handling() {
             READLINE_LINE=${READLINE_LINE:0:READLINE_POINT}${key}${READLINE_LINE:READLINE_POINT}
             (( ++READLINE_POINT, is_completion_update_needed=1 ))
             ;;
-        $'\x0a'|$'\x0d'|' ')
-            __insert_completion_into_readline
+        $'\x0a'|$'\x0d'|' ') # Enter / select
+            __bcm__insert_completion
             ;;
     esac
 }
@@ -729,12 +707,12 @@ function bash_complete_menu() {
     local -i command_at_cursor_start=0 command_parent_pos=0
     local -a complist=()
     local IFS=$'\n'
-    while (( is_job_done == 0 ))
+    while (( ! is_job_done ))
     do
         if (( is_completion_update_needed ))
         then
             __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-            __get_completions "${command_at_cursor}"
+            __bcm__get_completions "${command_at_cursor}"
             complist_size=${#complist[@]}
             [[ ${complist_size} -eq 0 || "${complist[0]}" == "" ]] && break
 

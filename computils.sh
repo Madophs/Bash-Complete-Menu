@@ -262,6 +262,46 @@ function __bcm__find_prefix_pos() {
     (( prefix_pos_ref = ${#cmd_ref} - longest_prefix_len ))
 }
 
+function __bcm__apply_pending_compopts() {
+    local -n comp_ref=${1}
+    local -nr cmd_ctx_ref=${2}
+    local -n insert_end_ref=${3}
+    local -nr readline_ref=${4:-READLINE_LINE}
+
+    if [[ "${cmd_ctx_ref}" == CTX_VAR_TYPE1 && "${readline_ref:insert_end_ref:1}" != '}' ]]
+    then
+        comp_ref+="}"
+        return
+    fi
+
+    if (( comp_filenames || comp_dirnames )) &&
+       [[ "${comp_ref: -1}" != '/' && "${cmd_ctx_ref}" == CTX_COMMAND ]]
+    then
+        local expanded_completion
+        __bcm__expand_path expanded_completion "${complist[complist_index]}"
+        #TODO: test this more in depth
+        expanded_completion=${expanded_completion//\\\\/$'\x1f'}
+        expanded_completion=${expanded_completion//\\/}
+        expanded_completion=${expanded_completion//$'\x1f'/\\}
+        [[ -d "${expanded_completion}" ]] && comp_ref+='/'
+    fi
+
+    if [[ "${comp_ref: -1}" == '/' && "${readline_ref:insert_end_ref:1}" == '/' ]]
+    then
+        (( ++insert_end_ref ))
+    fi
+
+    if (( ! comp_nospace )) && [[ "${comp_ref: -1}" != '/' ]]
+    then
+        comp_ref+=' '
+    fi
+
+    if [[ "${comp_ref: -1}" == ' ' && "${readline_ref:insert_end_ref:1}" == ' ' ]]
+    then
+        (( ++insert_end_ref ))
+    fi
+}
+
 # Not intended to be used outside __bcm__get_completions
 function __bcm__comp_load() {
     (( __BCM__COMPLETION_AVAIL )) || return 1

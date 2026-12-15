@@ -3,7 +3,6 @@
 [[ -v __bcm__utils_header ]] && return
 
 declare -gri __bcm__utils_header=1
-declare -gi BCM_AUTOSPACE=1
 
 TEST_TEMP_DIR="/tmp/test_menu_complete"
 
@@ -68,7 +67,7 @@ function assert_bash_completions() {
     local -i complist_index=0
 
     __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-    __get_completions "${command_at_cursor}"
+    __bcm__get_completions "${command_at_cursor}"
     if [[ -n "${expected_completions}" ]]
     then
         fwktest_assert_array_same complist "${expected_completions}"
@@ -85,7 +84,7 @@ function assert_bash_completions() {
     fi
     if [[ "${expected_value_in_completions}" != '' ]]
     then
-        __insert_completion_into_readline
+        __bcm__insert_completion
     fi
     fwktest_assert_string_equals "${READLINE_LINE}" "${expected_readline_completion}"
 }
