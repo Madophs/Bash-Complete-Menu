@@ -417,9 +417,10 @@ function __bcm__handle_input() {
             ))
             ;;
         $'\e') # Quit: ESC
-            if (( BCM_RESTORE_READLINE_ON_ESC && (READLINE_POINT = READLINE_POINT_ORIG) ))
+            if (( BCM_RESTORE_READLINE_ON_ESC ))
             then
                 READLINE_LINE=${READLINE_ORIG}
+                (( READLINE_POINT = READLINE_POINT_ORIG ))
             fi
             (( is_job_done = 1 ))
             ;;
