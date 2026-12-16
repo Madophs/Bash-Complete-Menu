@@ -2,12 +2,14 @@
 
 Interactive, Zsh-style visual tab-completion menu written in pure Bash—with zero external dependencies.
 
-<!-- Drag and drop your demo .mp4 or .gif here in GitHub's editor -->
+I always wanted Zsh-style completion in Bash without complex configurations, shell hijacking, external binaries, or rewriting Readline—just something lightweight and fast that works out of the box. Since I couldn't find anything that suited my taste, I built my own.
 
 ## Features
 
 - **Pure Bash & Zero Dependencies:** Uses native Bash completion (`compgen` / `complete`) and ANSI escape sequences—no `fzf`, Python, or compiled binaries required.
 - **Visual Grid Selection:** Navigate matches interactively without cluttering your terminal scrollback.
+- **High-Performance Rendering:** Uses output buffering, lazy `LS_COLORS` directory coloring, and pure Bash arithmetic to keep navigation snappy even in large directories.
+- **Live filtering:** Keep typing while the menu is open to narrow down results in real time, or press `Backspace` to widen them.
 - **Context-Aware Line Parsing:**
   - Completes commands, subcommands/flags (`git st` → `git status`), files, directories, and shell variables (`$VAR` / `${VAR}`).
   - Handles pipes (`|`), logical operators (`&&`, `||`), redirections (`>`, `>>`, `<<<`), command substitutions (`$(...)`), and process substitutions (`<(...)`).
@@ -16,7 +18,7 @@ Interactive, Zsh-style visual tab-completion menu written in pure Bash—with ze
 
 ## Requirements
 
-- **Bash 5.0+**
+- **Bash 5.0+** *(Most features work on Bash 4.4, though full compatibility is only guaranteed on 5.0+)*
 - `bash-completion` *(optional, recommended for subcommand and flag completions)*
 
 ## Installation
@@ -47,9 +49,20 @@ Press **`Tab`** at any point on the command line to open the visual completion m
 | :--- | :--- |
 | **`Up`** / **`Down`** / **`Left`** / **`Right`** | Move freely among completion items |
 | **`Tab`** / **`Shift+Tab`** | Move to next and previous completion item |
-| **`Enter`** | Accept selection and close menu |
-| **`Esc`** | Cancel and restore original line |
+| **`Home`** / **`End`** | Jump to the first or last completion item |
+| **`Enter`** / **`Space`** | Accept selection and close menu |
+| **`Esc`** | Close the menu (and optionally restore the original line) |
+| **`Backspace`** | Delete the character before the cursor and update matches |
 
+## Configuration
+
+All options use integer flags (`0` or `1`), except for `BCM_INPUT_TIMEOUT`. You can set them in your `~/.bashrc` before or after sourcing the script, or toggle them on the fly in your current session:
+| Key | Action | Default |
+| :--- | :--- | :--- |
+| **`BCM_INPUT_TIMEOUT`** | Timeout in seconds when reading multi-byte escape sequences (increase over slow SSH connections) | 0.05 |
+| **`BCM_OUTPUT_BUFFERING`** | Buffers terminal output into a single write to prevent flickering and tearing | 1
+| **`BCM_AUTOSELECT_SINGLE_COMPLETION`** | Automatically inserts the match and closes the menu when only one candidate exists | 1 |
+| **`BCM_RESTORE_READLINE_ON_ESC`** | Restores the original command line if you cancel with `Esc` | 0 |
 
 ## Running Tests
 
