@@ -567,7 +567,12 @@ function __bcm__render_completions() {
         else
             file_ext=${complist[ci]##*[./]}
             file_ext=${file_ext% }
-            cl[${ci}]=${__BCM__COLORS_MAP[${file_ext}]}"%s"$'\e[0m'
+            if [[ -n "${file_ext}" ]]
+            then
+                cl[${ci}]=${__BCM__COLORS_MAP[${file_ext}]}"%s"$'\e[0m'
+            else
+                cl[${ci}]="%s"$'\e[0m'
+            fi
         fi
     done
 
