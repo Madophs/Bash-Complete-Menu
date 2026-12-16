@@ -4,6 +4,12 @@ Interactive, Zsh-style visual tab-completion menu written in pure Bash—with ze
 
 I always wanted Zsh-style completion in Bash without complex configurations, shell hijacking, external binaries, or rewriting Readline—just something lightweight and fast that works out of the box. Since I couldn't find anything that suited my taste, I built my own.
 
+<div align="center">
+
+https://github.com/user-attachments/assets/e514a63c-f8fa-45db-875f-ed2b68907b9a
+
+</div>
+
 ## Features
 
 - **Pure Bash & Zero Dependencies:** Uses native Bash completion (`compgen` / `complete`) and ANSI escape sequences—no `fzf`, Python, or compiled binaries required.
