@@ -33,12 +33,12 @@ compopt() {
 }
 
 function __bcm__escape() {
-    local -n __bcm__escaped_ref=${1}
+    local -n escaped_ref=${1}
     local str=${2}
 
     if (( comp_fullquote ))
     then
-        printf -v __bcm__escaped_ref "%q" "${str}"
+        printf -v escaped_ref "%q" "${str}"
         return
     fi
 
@@ -52,39 +52,37 @@ function __bcm__escape() {
             matches+=("${BASH_REMATCH[0]}")
             str=${str/"${BASH_REMATCH[0]}"/__bcm__madophs}
         done
-        printf -v __bcm__escaped_ref "%q" "${str}"
+        printf -v escaped_ref "%q" "${str}"
         local item
         for item in "${matches[@]}"
         do
-            __bcm__escaped_ref=${__bcm__escaped_ref/__bcm__madophs/"${item}"}
+            escaped_ref=${escaped_ref/__bcm__madophs/"${item}"}
         done
     else
-        printf -v __bcm__escaped_ref "%q" "${str}"
+        printf -v escaped_ref "%q" "${str}"
     fi
 
-    if [[ "${__bcm__escaped_ref:0:2}" == '\~' ]]
+    if [[ "${escaped_ref:0:2}" == '\~' ]]
     then
-        __bcm__escaped_ref=${__bcm__escaped_ref:1}
+        escaped_ref=${escaped_ref:1}
     fi
 }
 
 function __bcm__expand_path() {
-    local -n __bcm__expanded_path_ref=${1}
+    local -n expanded_path_ref=${1}
     local path=${2}
     local -i is_expansion=0
-    if [[ "${path:0:2}" == '~/' ]]
+    if [[ "${path:0:2}" == '~/' ]] && (( is_expansion = 1 ))
     then
         path=${HOME}/${path:2}
-        (( is_expansion = 1 ))
-    elif [[ "${path}" == '~' ]]
+    elif [[ "${path}" == '~' ]] && (( is_expansion = 1 ))
     then
         path="${HOME}"
-        (( is_expansion = 1 ))
     fi
 
     if [[ -z "${path}" || "${path}" != *"$"* ]]
     then
-        __bcm__expanded_path_ref="${path}"
+        expanded_path_ref="${path}"
         return ${is_expansion}
     fi
 
@@ -106,15 +104,15 @@ function __bcm__expand_path() {
     if (( is_expansion ))
     then
         [[ "${path: -1}" == '/' ]] && elements+=('')
-        __bcm__expanded_path_ref=${elements[*]}
+        expanded_path_ref=${elements[*]}
         return 1 # expansion was needed
     fi
-    __bcm__expanded_path_ref=${path}
+    expanded_path_ref=${path}
     return 0
 }
 
 function __bcm__files() {
-    local -n __bcm__files_ref=${1}
+    local -n files_ref=${1}
     local path=${2}
     local is_filter_exec_enabled=${3:-0}
     local -i is_nullglob_enabled=0
@@ -140,30 +138,30 @@ function __bcm__files() {
     local -i is_expanded=$?
 
     local dirs=("${expanded_path}"*/)
-    __bcm__files_ref=("${expanded_path}"*)
+    files_ref=("${expanded_path}"*)
 
     #NOTE: I will reconsider utilizing this approach as is still slow on large directories
-    local -i dirs_len=${#dirs[@]} files_len=${#__bcm__files_ref[@]}
+    local -i dirs_len=${#dirs[@]} files_len=${#files_ref[@]}
     local -i i=0 j=0
     while (( i<files_len ))
     do
-        if (( j < dirs_len )) && [[ "${__bcm__files_ref[i]}/" == "${dirs[j]}" ]]
+        if (( j < dirs_len )) && [[ "${files_ref[i]}/" == "${dirs[j]}" ]]
         then
-            __bcm__files_ref[i]+="/"
+            files_ref[i]+="/"
             (( ++j ))
-        elif (( is_filter_exec_enabled )) && [[ ! -x "${__bcm__files_ref[i]}" ]]
+        elif (( is_filter_exec_enabled )) && [[ ! -x "${files_ref[i]}" ]]
         then
-            unset '__bcm__files_ref[i]'
+            unset 'files_ref[i]'
         fi
         (( ++i ))
     done
 
     if (( is_expanded ))
     then
-        __bcm__files_ref=( "${__bcm__files_ref[@]/"${expanded_path}"/"${path}"}" )
+        files_ref=( "${files_ref[@]/"${expanded_path}"/"${path}"}" )
     elif (( is_filter_exec_enabled ))
     then
-        __bcm__files_ref=( "${__bcm__files_ref[@]}" )
+        files_ref=( "${files_ref[@]}" )
     fi
 
     (( is_nullglob_enabled )) || shopt -u nullglob
@@ -171,7 +169,7 @@ function __bcm__files() {
 }
 
 function __bcm__dirs() {
-    local -n __bcm__dirs_ref=${1}
+    local -n dirs_ref=${1}
     local path=${2}
     local expanded_path=""
     local -i is_nullglob_enabled=0
@@ -195,10 +193,10 @@ function __bcm__dirs() {
     __bcm__expand_path expanded_path "${path}"
     local is_expanded=$?
 
-    __bcm__dirs_ref=( "${expanded_path}"*/ )
+    dirs_ref=( "${expanded_path}"*/ )
     if (( is_expanded ))
     then
-        __bcm__dirs_ref=( "${__bcm__dirs_ref[@]/"${expanded_path}"/"${path}"}" )
+        dirs_ref=( "${dirs_ref[@]/"${expanded_path}"/"${path}"}" )
     fi
 
     (( is_nullglob_enabled )) || shopt -u nullglob
@@ -305,7 +303,7 @@ function __bcm__apply_pending_compopts() {
 # Not intended to be used outside __bcm__get_completions
 function __bcm__comp_load() {
     (( __BCM__COMPLETION_AVAIL )) || return 1
-    local -n __bcm__func_ref=${1}
+    local -n func_ref=${1}
     local command=${2}
     [[ -z "${command}" || "${command: -1}" == '/' ]] && return 1
 
@@ -337,14 +335,14 @@ function __bcm__comp_load() {
                 shift
                 ;;
             -F)
-                __bcm__func_ref=${2}
+                func_ref=${2}
                 shift
                 ;;
         esac
         shift
     done
 
-    [[ "${__bcm__func_ref}" != "_comp_complete_minimal" ]]
+    [[ "${func_ref}" != "_comp_complete_minimal" ]]
 }
 
 function __bcm__setup_comp_loader() {
@@ -352,6 +350,6 @@ function __bcm__setup_comp_loader() {
     then
         source /usr/share/bash-completion/bash_completion &> /dev/null || return
     fi
-    declare -F _comp_load &> /dev/null && __BCM__COMP_FUNC_LOADER_TYPE=1
-    __BCM__COMPLETION_AVAIL=1
+    declare -F _comp_load &> /dev/null && (( __BCM__COMP_FUNC_LOADER_TYPE = 1 ))
+    (( __BCM__COMPLETION_AVAIL = 1 ))
 }

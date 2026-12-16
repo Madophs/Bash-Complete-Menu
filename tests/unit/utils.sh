@@ -66,7 +66,7 @@ function assert_bash_completions() {
     local -a complist=()
     local -i complist_index=0
 
-    __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
+    __bcm__get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
     __bcm__get_completions "${command_at_cursor}"
     if [[ -n "${expected_completions}" ]]
     then

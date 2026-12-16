@@ -1,22 +1,18 @@
 #!/usr/bin/env bash
 
-: "${BCM_INPUT_TIMEOUT:=0.05}"      # 50ms is enough room to capture special chars on low end PCs
-: "${BCM_OUTPUT_BUFFERING:=1}"      # Buffering prevents flickering and tearing on low-end PCs or certain terminals
+: "${BCM_INPUT_TIMEOUT:=0.05}"              # 50ms is enough room to capture special chars on low end PCs
+: "${BCM_OUTPUT_BUFFERING:=1}"              # Buffering prevents flickering and tearing on low-end PCs or certain terminals
+: "${BCM_AUTOSELECT_SINGLE_COMPLETION:=1}"  # Select and closes the menu on a single completion
+: "${BCM_RESTORE_READLINE_ON_ESC:=0}"
 
 declare -gi BCM_OUTPUT_BUFFERING
+declare -gi BCM_AUTOSELECT_SINGLE_COMPLETION
+declare -gi BCM_RESTORE_READLINE_ON_ESC
 
 declare -gi __BCM__COMP_FUNC_LOADER_TYPE=0
 declare -gi __BCM__COMPLETION_AVAIL=0
 
 declare -gA __BCM__COMPSPECS_HASH=()
-
-__NOCURSOR='\e[?25l'            ## Make cursor invisible
-__SHOWCURSOR='\e[?25h'          ## Make cursor visible
-__CLEAR_LINE='\e[K'
-__CLEAR_SCREEN_TO_BOTTOM='\e[0J'
-__SAVE_CURSOR='\e7'
-__RESTORE_CURSOR='\e8'
-__DELETE_CHAR_AHEAD=$'\e[1P'
 
 __BCM__ROOT=${BASH_SOURCE[0]%/*}
 [[ "${__BCM__ROOT}" == "${BASH_SOURCE[0]}" ]] && __BCM__ROOT=${PWD}
@@ -26,9 +22,8 @@ source "${__BCM__ROOT}/computils.sh"
 # try to load either _completion_loader or _comp_load
 __bcm__setup_comp_loader
 
-
 # TODO: test cases agains '\''
-function __get_command_at_cursor() {
+function __bcm__get_command_at_cursor() {
     local -r cmdline=${1}
     local -i cpos=${2:-${#cmdline}}
     local -a group_delim_stack=('&') cmd_offset=(0)
@@ -222,8 +217,10 @@ function __get_command_at_cursor() {
 function __bcm__get_completions() {
     [[ "${command_context}" == CTX_LITERAL_STR ]] && return
 
-    comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
-    comp_fullquote=0 comp_noquote=0 comp_nosort=0 comp_nospace=0 comp_plusdirs=0
+    ((
+        comp_bashdefault = 0, comp_default = 0, comp_dirnames = 0, comp_filenames = 0,
+        comp_fullquote = 0, comp_noquote = 0, comp_nosort = 0, comp_nospace = 0, comp_plusdirs = 0
+    ))
 
     local IFS=$' \t\n'
     local compfunc COMP_CWORD COMP_LINE COMP_POINT COMP_WORDS COMPREPLY=()
@@ -357,7 +354,7 @@ function __bcm__insert_completion() {
     (( is_job_done = 1 ))
 }
 
-function __input_handling() {
+function __bcm__handle_input() {
     (( is_job_done )) && return
     local IFS=
     local key key2
@@ -370,6 +367,7 @@ function __input_handling() {
     fi
     case "${key}" in
         $'\e[A') # Move Up
+            # TODO: improve this formula
             (( complist_index_prev = complist_index ))
             if (( (complist_index -= num_cols), complist_index < 0 ))
             then
@@ -405,30 +403,37 @@ function __input_handling() {
             fi
             ;;
         $'\e[H') # Home: menu's beginning
-            (( complist_index_prev = complist_index ))
-            (( complist_index = 0 ))
-            (( start_index_prev = end_index_prev = -1 ))
+            ((
+                complist_index_prev = complist_index,
+                complist_index = 0,
+                start_index_prev = end_index_prev = -1
+            ))
             ;;
         $'\e[F') # End: menu's end
-            (( complist_index_prev = complist_index ))
-            (( complist_index = complist_size - 1 ))
-            (( start_index_prev = end_index_prev = -1 ))
+            ((
+                complist_index_prev = complist_index,
+                complist_index = complist_size - 1,
+                start_index_prev = end_index_prev = -1
+            ))
             ;;
         $'\e') # Quit: ESC
-            is_job_done=1
+            if (( BCM_RESTORE_READLINE_ON_ESC && (READLINE_POINT = READLINE_POINT_ORIG) ))
+            then
+                READLINE_LINE=${READLINE_ORIG}
+            fi
+            (( is_job_done = 1 ))
             ;;
         $'\x7f'|$'\b') # backspace
+            (( ! READLINE_POINT && (is_job_done = 1) )) && return
             READLINE_LINE=${READLINE_LINE:0:READLINE_POINT-1}${READLINE_LINE:READLINE_POINT}
-            is_completion_update_needed=1
-            if (( --READLINE_POINT <= 0 ))
-            then
-                # we deleted the entire command no need for more completions
-                is_job_done=1
-            fi
+            ((
+                is_completion_update_needed = 1,
+                is_job_done = ( --READLINE_POINT <= 0 )
+            ))
             ;;
         [a-zA-Z0-9_/\.-]) # add user input to readline
             READLINE_LINE=${READLINE_LINE:0:READLINE_POINT}${key}${READLINE_LINE:READLINE_POINT}
-            (( ++READLINE_POINT, is_completion_update_needed=1 ))
+            (( ++READLINE_POINT, is_completion_update_needed = 1 ))
             ;;
         $'\x0a'|$'\x0d'|' ') # Enter / select
             __bcm__insert_completion
@@ -436,19 +441,22 @@ function __input_handling() {
     esac
 }
 
-function __print_completions() {
-    if (( col_width == -1 ))
+function __bcm__render_completions() {
+    if (( ! col_width ))
     then
         col_width=$(printf '%s\n' "${complist[@]}" | wc -L) # Overall faster than looping on large directories
-        col_width+=2
+        (( col_width += 2 ))
     fi
+    local -i cols_padding=0 avail_lines=0
     (( num_cols = COLUMNS / col_width )) || kill -s SIGINT ${BASHPID} # No space to print
-    num_rows=$(( complist_size / num_cols ))
-    (( (complist_size % num_cols) != 0 )) && num_rows+=1 # Round up
-    local -i cols_padding=$(( (COLUMNS % col_width) / num_cols )) # space between cols
-    local -i avail_lines=$(( LINES - BOTTOM_PADDING - crow ))
+    ((
+        num_rows = complist_size / num_cols,
+        num_rows += (complist_size % num_cols != 0),
+        cols_padding = (COLUMNS % col_width) / num_cols,
+        avail_lines = LINES - BOTTOM_PADDING - crow
+    ))
 
-    if (( num_rows > (LINES - BOTTOM_PADDING) ))
+    if (( num_rows >= (LINES - BOTTOM_PADDING) ))
     then
         local -i scroll_window_size=$(( LINES - BOTTOM_PADDING - 2 ))
         local -i current_row=$(( complist_index / num_cols ))
@@ -486,59 +494,55 @@ function __print_completions() {
             fi
         fi
 
-        if (( is_cursor_repositioned == 0 && crow > 1 ))
+        if (( ! is_cursor_repositioned && crow > 1 ))
         then
             local -i downward_scrolls=$(( crow - 1 ))
-            echo -ne "${__RESTORE_CURSOR}"
-            echo -ne "\e[${downward_scrolls}S\e[$(( downward_scrolls ))A"
-            echo -e "${__SAVE_CURSOR}"
-            crow=1
-            is_cursor_repositioned=1
+            printf "${__BCM__RESTORE_CURSOR}\e[%dS\e[%dA${__BCM__SAVE_CURSOR}\n" ${downward_scrolls} ${downward_scrolls}
+            (( crow = 1, is_cursor_repositioned = 1 ))
         fi
     elif (( start_index_prev == -1 || end_index_prev == -1 ))
     then
-        start_index=0
-        (( end_index = num_rows * num_cols ))
-        (( end_index > complist_size )) && end_index=complist_size
+        (( start_index = 0, end_index = num_rows * num_cols ))
+        (( end_index > complist_size && (end_index = complist_size) ))
         # if there's no space to print, then we will scroll and reposition
-        if (( avail_lines < num_rows && is_cursor_repositioned == 0 ))
+        if (( avail_lines < num_rows && ! is_cursor_repositioned ))
         then
-            if (( avail_lines > 0 ))
-            then
-                local -i downward_scrolls=$(( num_rows - avail_lines ))
-            else
-                local -i downward_scrolls=$(( num_rows + BOTTOM_PADDING ))
-            fi
-            echo -ne "${__RESTORE_CURSOR}"
-            echo -ne "\e[${downward_scrolls}S\e[$(( downward_scrolls ))A"
-            echo -e "${__SAVE_CURSOR}"
-            crow=$(( crow - downward_scrolls ))
-            is_cursor_repositioned=1
+            local -i downward_scrolls=0
+            (( downward_scrolls = avail_lines > 0 ? num_rows - avail_lines : num_rows + BOTTOM_PADDING ))
+            printf "${__BCM__RESTORE_CURSOR}\e[%dS\e[%dA${__BCM__SAVE_CURSOR}\n" ${downward_scrolls} ${downward_scrolls}
+            (( crow -= (downward_scrolls + 1) ))
         fi
     fi
 
+    # TODO: fix arithmetic comma-separated expression in tree-sitter-bash repo
     local -i ci=0 cend=-1
     if (( start_index <= color_sentinela && color_sentinela < color_sentineli ))
     then
-        (( ci = color_sentinela ))
-        (( cend = end_index <= color_sentineli ? end_index : color_sentineli ))
-        color_sentinela=cend
+        ((
+            ci = color_sentinela,
+            cend = end_index <= color_sentineli ? end_index : color_sentineli,
+            color_sentinela = cend
+        ))
     elif (( end_index >= color_sentineli && color_sentineli > color_sentinela ))
     then
-        (( cend = color_sentineli ))
-        (( ci = start_index <= color_sentinela ? color_sentinela : start_index ))
-        color_sentineli=ci
+        ((
+            cend = color_sentineli,
+            ci = start_index <= color_sentinela ? color_sentinela : start_index,
+            color_sentineli = ci
+        ))
     fi
 
-    local file_ext="" expanded_path=""
-    local file="" dir_prefix="" dir_prefix_prev=""
+    local file_ext="" expanded_path="" file="" dir_prefix="" dir_prefix_prev=""
     local -i is_dir_prefix=0 is_dir=0
+    local -r dir_format=${__BCM__COLORS_MAP['/']}"%s"$'\e[0m'
     for (( ; ci<cend; ++ci ))
     do
         #TODO: improve directory coloring currently is a performance killer on large directories
-        #NOTE: even if -o filenames or -o plusdirs is not set we will try to colorize and valid directory
-        if [[ "${complist[ci]: -1}" != '/' ]]
+        #NOTE: even if -o filenames or -o plusdirs is not set we will try to colorize any valid directory
+        if [[ "${complist[ci]: -1}" == '/' ]]
         then
+            (( is_dir = 1 ))
+        else
             if [[ "${complist[ci]}" == */* ]]
             then
                 dir_prefix=${complist[ci]%/*}
@@ -556,9 +560,9 @@ function __print_completions() {
             (( is_dir && comp_filenames )) && complist[ci]+='/'
         fi
 
-        if (( is_dir )) || [[ "${complist[ci]: -1}" == '/' ]]
+        if (( is_dir ))
         then
-            cl[${ci}]=${__BCM__COLORS_MAP['/']}"%s"$'\e[0m'
+            cl[${ci}]=${dir_format}
             (( is_dir = 0 ))
         else
             file_ext=${complist[ci]##*[./]}
@@ -575,27 +579,30 @@ function __print_completions() {
     local -ir nc=num_cols
     local -i items=$((end_index - start_index)) w=$(( col_width + cols_padding ))
     local -i i=j=start_index c=0 b=1
-    local -a buffer=($'\e[K') buffer_params=()
+    local first_ansi_action=$'\e[K' # Clear line
+    local -a buffer=() buffer_params=()
 
     if (( start_index == start_index_prev && end_index == end_index_prev ))
     then
-        (( i = complist_index <= complist_index_prev ? complist_index : complist_index_prev ))
-        (( j = complist_index >= complist_index_prev ? complist_index : complist_index_prev ))
-        (( items = (j-i)+1, c = i % num_cols, j = i ))
-        a1=('' $'\n') buffer=()
-        local -i new_lines=$(( (i / num_cols) - (start_index / num_cols) ))
-        while (( new_lines-- ))
-        do
-            printf $'\n'
-        done
+        local -i new_lines=0
+        ((
+            i = complist_index <= complist_index_prev ? complist_index : complist_index_prev,
+            j = complist_index >= complist_index_prev ? complist_index : complist_index_prev,
+            items = (j-i)+1, j = i,
+            c = i % num_cols,
+            new_lines = (i - start_index) / num_cols
+        ))
+        printf -v first_ansi_action "%*s" "${new_lines}" ''
+        first_ansi_action=${first_ansi_action// /$'\n'}
+        a1=('' $'\n')
     fi
 
     if (( BCM_OUTPUT_BUFFERING ))
     then
+        buffer=("${first_ansi_action}")
         buffer_params=(-v 'buffer[b++]')
-    elif (( start_index != start_index_prev || end_index_prev != end_index_prev ))
-    then
-        printf $'\e[K'
+    else
+        printf "${first_ansi_action}"
     fi
 
     (( start_index_prev = start_index, end_index_prev = end_index ))
@@ -651,16 +658,20 @@ function __print_completions() {
 
     if (( num_rows != num_rows_prev ))
     then
-        echo -ne "${__CLEAR_SCREEN_TO_BOTTOM}"
+        echo -ne "${__BCM__CLEAR_SCREEN_TO_BOTTOM}"
         num_rows_prev=num_rows
     fi
 }
 
 function bash_complete_menu() {
     [[ -z "${READLINE_LINE}" ]] && return
+
+    local -r __BCM__NO_CURSOR=$'\e[?25l' __BCM__SHOW_CURSOR=$'\e[?25h' __BCM__CLEAR_SCREEN_TO_BOTTOM=$'\e[0J'
+    local -r __BCM__SAVE_CURSOR=$'\e7'   __BCM__RESTORE_CURSOR=$'\e8'  __BCM__DELETE_CHAR_AHEAD=$'\e[1P'
+
     local user_prompt="${PS1@P}"
     user_prompt=${user_prompt##*$'\n'}
-    echo -ne "${user_prompt}${READLINE_LINE}"$'\e[1G'"${__NOCURSOR}"
+    echo -ne "${user_prompt}${READLINE_LINE}"$'\e[1G'"${__BCM__NO_CURSOR}"
 
     trap 'trap - SIGINT; is_job_done=1; return' SIGINT
 
@@ -677,7 +688,7 @@ function bash_complete_menu() {
 
     if (( LINES < MIN_LINES ))
     then
-        echo -ne "${__SHOWCURSOR}"
+        echo -ne "${__BCM__SHOW_CURSOR}"
         return
     fi
     # Create some space if we're at the very bottom
@@ -686,6 +697,9 @@ function bash_complete_menu() {
 
     # Used by internal wrappers
     local -ri __bcm__in_bash_complete_menu=1
+
+    local -r READLINE_ORIG=${READLINE_LINE}
+    local -ri READLINE_POINT_ORIG=${READLINE_POINT}
 
     # compopt options
     local -i comp_bashdefault=0 comp_default=0 comp_dirnames=0 comp_filenames=0
@@ -712,30 +726,32 @@ function bash_complete_menu() {
     do
         if (( is_completion_update_needed ))
         then
-            __get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
+            __bcm__get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
             __bcm__get_completions "${command_at_cursor}"
             complist_size=${#complist[@]}
             [[ ${complist_size} -eq 0 || "${complist[0]}" == "" ]] && break
 
-            (( complist_index = 0, complist_index_prev = 0, col_width = -1 ))
-            (( start_index = 0, end_index = 0, start_index_prev = -1, end_index_prev = -1 ))
-            # In a single result case, append it to user input and leave
-            if (( complist_size == 1 ))
+            ((
+                complist_index = 0, complist_index_prev = 0, col_width = 0,
+                start_index = 0, end_index = 0, start_index_prev = -1, end_index_prev = -1,
+                color_sentinela = 0, color_sentineli = complist_size,
+                is_completion_update_needed = 0
+            ))
+
+            if (( complist_size == 1 && BCM_AUTOSELECT_SINGLE_COMPLETION ))
             then
-                __insert_completion_into_readline
+                __bcm__insert_completion
                 break
             fi
-            is_completion_update_needed=0
             cl=()
-            (( color_sentinela = 0, color_sentineli = complist_size ))
         fi
 
-        echo -e "${__SAVE_CURSOR}${user_prompt}${READLINE_LINE}${__DELETE_CHAR_AHEAD}"
-        __print_completions
-        __input_handling
-        echo -ne "${__RESTORE_CURSOR}"
+        echo -e "${__BCM__SAVE_CURSOR}${user_prompt}${READLINE_LINE}${__BCM__DELETE_CHAR_AHEAD}"
+        __bcm__render_completions
+        __bcm__handle_input
+        echo -ne "${__BCM__RESTORE_CURSOR}"
     done
-    echo -ne "${__SHOWCURSOR}${__CLEAR_SCREEN_TO_BOTTOM}"
+    echo -ne "${__BCM__SHOW_CURSOR}${__BCM__CLEAR_SCREEN_TO_BOTTOM}"
     trap - SIGINT
 }
 
