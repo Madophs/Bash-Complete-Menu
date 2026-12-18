@@ -27,7 +27,7 @@ function __bcm__get_command_at_cursor() {
     local -r cmdline=${1}
     local -i cpos=${2:-${#cmdline}}
     local -a group_delim_stack=('&') cmd_offset=(0)
-    local -i stack_index=0 offset_index=0 i=0
+    local -i stack_index=0 i=0
     local open_delim close_delim
 	local c n l
     local -A open_close_group_delim=(
@@ -45,7 +45,7 @@ function __bcm__get_command_at_cursor() {
                 close_delim=${open_close_group_delim[${open_delim}]}
                 if [[ "${c}" == "${close_delim}" || "${c}${n}" == "${close_delim}" ]]
                 then
-                    (( --stack_index, --offset_index ))
+                    (( --stack_index ))
                     case "${group_delim_stack[stack_index]}" in
                         '${')  command_context=CTX_VAR_TYPE1   ;;
                         '$')   command_context=CTX_VAR_TYPE2   ;;
@@ -78,94 +78,94 @@ function __bcm__get_command_at_cursor() {
                 if [[ "${n}" ==  "(" && "${l}" == "(" ]]
                 then
                     group_delim_stack[++stack_index]='$(('
-                    (( i+=2, cmd_offset[++offset_index] = i + 1 ))
+                    (( i+=2, cmd_offset[stack_index] = i + 1 ))
                     command_context=CTX_ARITHMETIC
                 elif [[ "${n}" == "(" ]]
                 then
                     group_delim_stack[++stack_index]='$('
-                    (( ++i, cmd_offset[++offset_index] = i + 1 ))
+                    (( ++i, cmd_offset[stack_index] = i + 1 ))
                     command_context=CTX_COMMAND
                 elif [[ "${n}" == "{" ]]
                 then
                     case "${l}" in
                         ' '|'|')
                             group_delim_stack[++stack_index]="\${${l}"
-                            (( ++i, cmd_offset[++offset_index] = i + 1 ))
+                            (( ++i, cmd_offset[stack_index] = i + 1 ))
                             command_context=CTX_COMMAND
                             ;;
                         *)
                             group_delim_stack[++stack_index]='${'
-                            (( ++i, cmd_offset[++offset_index] = i + 1 ))
+                            (( ++i, cmd_offset[stack_index] = i + 1 ))
                             command_context=CTX_VAR_TYPE1
                             ;;
                     esac
                 elif [[ "${n}" == "'" ]]
                 then
                     group_delim_stack[++stack_index]="$'"
-                    (( ++i, cmd_offset[++offset_index] = i + 1 ))
+                    (( ++i, cmd_offset[stack_index] = i + 1 ))
                     command_context=CTX_ANSI_C_STR
                 else
                     group_delim_stack[++stack_index]='$'
-                    (( cmd_offset[++offset_index] = i + 1 ))
+                    (( cmd_offset[stack_index] = i + 1 ))
                     command_context=CTX_VAR_TYPE2
                 fi
             elif [[ "${c}" == "'" && "${command_context}" != CTX_REGULAR_STR ]]
             then
                 group_delim_stack[++stack_index]="'"
-                (( cmd_offset[++offset_index] = i + 1 ))
+                (( cmd_offset[stack_index] = i + 1 ))
                 command_context=CTX_LITERAL_STR
             elif [[ "${c}" == '"' ]]
             then
                 group_delim_stack[++stack_index]='"'
-                (( cmd_offset[++offset_index] = i + 1 ))
+                (( cmd_offset[stack_index] = i + 1 ))
                 command_context=CTX_REGULAR_STR
             elif [[ "${c}" == '`' ]]
             then
                 group_delim_stack[++stack_index]='`'
-                (( cmd_offset[++offset_index] = i + 1 ))
+                (( cmd_offset[stack_index] = i + 1 ))
                 command_context=CTX_COMMAND
             elif [[ "${c}" ==  "<" && "${n}" == "(" ]]
             then
                 group_delim_stack[++stack_index]='<('
-                (( ++i, cmd_offset[++offset_index] = i + 1 ))
+                (( ++i, cmd_offset[stack_index] = i + 1 ))
                 command_context=CTX_COMMAND
             elif [[ "${c}" ==  "[" && "${n}" == "[" ]]
             then
                 group_delim_stack[++stack_index]='[['
-                (( ++i, cmd_offset[++offset_index] = i + 1 ))
+                (( ++i, cmd_offset[stack_index] = i + 1 ))
                 command_context=CTX_CONDITION
             elif [[ "${c}" ==  "(" && "${n}" == "(" && "${command_context}" == CTX_COMMAND ]]
             then
                 group_delim_stack[++stack_index]='(('
-                (( ++i, cmd_offset[++offset_index] = i + 1 ))
+                (( ++i, cmd_offset[stack_index] = i + 1 ))
                 command_context=CTX_ARITHMETIC
             elif [[ "${c}" == '(' && "${command_context}" == CTX_COMMAND ]]
             then
                 group_delim_stack[++stack_index]='('
-                (( cmd_offset[++offset_index] = i + 1 ))
+                (( cmd_offset[stack_index] = i + 1 ))
             elif [[ "${command_context}" == CTX_COMMAND ]]
             then
                 case "${c}" in
                     '|'|';'|'&')
                         group_delim_stack[++stack_index]="${c}"
-                        (( cmd_offset[++offset_index] = i + 1 ))
+                        (( cmd_offset[stack_index] = i + 1 ))
                     ;;
                 esac
             elif [[ "${command_context}" == CTX_ARITHMETIC ]]
             then
                 case "${c}" in
                     '+'|'-'|'*'|'/'|'('|')'|'%'|'='|'<'|'>'|'&'|'|'|'^'|'!'|'~'|'?'|':'|',')
-                        (( cmd_offset[offset_index] = i + 1 )) ;;
+                        (( cmd_offset[stack_index] = i + 1 )) ;;
                 esac
             elif [[ "${c}" == ' ' && "${command_context}" == CTX_CONDITION ]]
             then
-                (( cmd_offset[offset_index] = i + 1 ))
+                (( cmd_offset[stack_index] = i + 1 ))
             fi
         elif [[ "${command_context}" == CTX_VAR_TYPE2 ]]
         then
             case "${c}" in
                 [^a-zA-Z0-9_])
-                    (( --stack_index, --offset_index, --i ))
+                    (( --stack_index, --i ))
                     case "${group_delim_stack[stack_index]}" in
                         '${')  command_context=CTX_VAR_TYPE1   ;;
                         '$')   command_context=CTX_VAR_TYPE2   ;;
@@ -182,17 +182,17 @@ function __bcm__get_command_at_cursor() {
         fi
     done
 
-    local -i inner_cmd=$(( i - cmd_offset[offset_index] ))
-    command_at_cursor=${cmdline:${cmd_offset[offset_index]}:inner_cmd}
+    local -i inner_cmd=$(( i - cmd_offset[stack_index] ))
+    command_at_cursor=${cmdline:${cmd_offset[stack_index]}:inner_cmd}
     command_at_cursor=${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}
-    (( command_at_cursor_start = cmd_offset[offset_index] + (inner_cmd - ${#command_at_cursor}) ))
+    (( command_at_cursor_start = cmd_offset[stack_index] + (inner_cmd - ${#command_at_cursor}) ))
 	local rest=${cmdline:i}
 	command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
 
     if [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
         command_parent_pos=0
-        local -i j=${#group_delim_stack[@]}
+        local -i j=stack_index
         for (( --j; j>0; --j ))
         do
             case "${group_delim_stack[j]}" in
