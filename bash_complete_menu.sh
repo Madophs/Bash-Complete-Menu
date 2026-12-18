@@ -211,6 +211,8 @@ function __bcm__get_command_at_cursor() {
 
 function __bcm__get_completions() {
     [[ "${command_context}" == CTX_LITERAL_STR ]] && return
+    local -n COMPREPLY=complist
+    local COMP_LINE=${command_at_cursor}
 
     ((
         comp_bashdefault = 0, comp_default = 0, comp_dirnames = 0, comp_filenames = 0,
@@ -218,8 +220,7 @@ function __bcm__get_completions() {
     ))
 
     local IFS=$' \t\n'
-    local compfunc COMP_CWORD COMP_LINE COMP_POINT COMP_WORDS COMPREPLY=()
-    COMP_LINE="${*}"
+    local compfunc COMP_CWORD COMP_POINT COMP_WORDS
     if [[ "${command_context}" == CTX_COMMAND ]]
     then
         COMP_POINT=${#COMP_LINE}
@@ -306,19 +307,9 @@ function __bcm__get_completions() {
         esac
     fi
 
-    # TODO: Avoid adding ([0]="") to complist when COMPREPLY is empty with improved code refactoring
-    if (( ! ${#COMPREPLY[@]} ))
+    if (( ! comp_nosort ))
     then
-        complist=()
-        return
-    fi
-
-    # TODO:use only complist if nosort is required
-    if (( comp_nosort ))
-    then
-        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}")
-    else
-        mapfile -t complist < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u)
+        mapfile -t COMPREPLY < <(printf "%s\n" "${COMPREPLY[@]}" | sort -u)
     fi
 }
 
@@ -728,7 +719,7 @@ function bash_complete_menu() {
         if (( is_completion_update_needed ))
         then
             __bcm__get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-            __bcm__get_completions "${command_at_cursor}"
+            __bcm__get_completions
             complist_size=${#complist[@]}
             [[ ${complist_size} -eq 0 || "${complist[0]}" == "" ]] && break
 

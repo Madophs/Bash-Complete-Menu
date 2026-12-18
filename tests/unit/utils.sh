@@ -67,7 +67,7 @@ function assert_bash_completions() {
     local -i complist_index=0
 
     __bcm__get_command_at_cursor "${READLINE_LINE}" ${READLINE_POINT}
-    __bcm__get_completions "${command_at_cursor}"
+    __bcm__get_completions
     if [[ -n "${expected_completions}" ]]
     then
         fwktest_assert_array_same complist "${expected_completions}"
