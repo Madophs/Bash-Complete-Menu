@@ -1,6 +1,6 @@
 # Bash-Complete-Menu
 
-Interactive, Zsh-style visual tab-completion menu written in pure Bash—with zero external dependencies.
+Interactive, visual tab-completion menu written in pure Bash.
 
 I always wanted Zsh-style completion in Bash without complex configurations, shell hijacking, external binaries, or rewriting Readline—just something lightweight and fast that works out of the box. Since I couldn't find anything that suited my taste, I built my own.
 
@@ -12,9 +12,10 @@ https://github.com/user-attachments/assets/e514a63c-f8fa-45db-875f-ed2b68907b9a
 
 ## Features
 
-- **Pure Bash & Zero Dependencies:** Uses native Bash completion (`compgen` / `complete`) and ANSI escape sequences—no `fzf`, Python, or compiled binaries required.
-- **Visual Grid Selection:** Navigate matches interactively without cluttering your terminal scrollback.
-- **High-Performance Rendering:** Uses output buffering, lazy `LS_COLORS` directory coloring, and pure Bash arithmetic to keep navigation snappy even in large directories.
+- **Pure Bash & Zero Dependencies:** Uses custom Bash completion (`compgen` / `compopt`) and ANSI escape sequences.
+- **Visual Grid Selection:** Navigate matches interactively using the arrow keys.
+- **Very Fast:** By Bash standards, every function was benchmarked and tuned to bring the best performance.
+- **File coloring:** File and directory coloring based on file's extension.
 - **Live filtering:** Keep typing while the menu is open to narrow down results in real time, or press `Backspace` to widen them.
 - **Context-Aware Line Parsing:**
   - Completes commands, subcommands/flags (`git st` → `git status`), files, directories, and shell variables (`$VAR` / `${VAR}`).
@@ -28,7 +29,7 @@ https://github.com/user-attachments/assets/e514a63c-f8fa-45db-875f-ed2b68907b9a
 - `bash-completion` *(optional, recommended for subcommand and flag completions)*
 
 ## Installation
-
+\#**Note:** I rather recommend you to try it out first as I'm constantly fixing bugs and adding new features.
 1. Clone the repository:
    ```bash
    git clone https://github.com/Madophs/Bash-Complete-Menu ~/.local/share/bash-complete-menu
@@ -70,6 +71,9 @@ All options use integer flags (`0` or `1`), except for `BCM_INPUT_TIMEOUT`. You 
 | **`BCM_AUTOSELECT_SINGLE_COMPLETION`** | Automatically inserts the match and closes the menu when only one candidate exists | 1 |
 | **`BCM_RESTORE_READLINE_ON_ESC`** | Restores the original command line if you cancel with `Esc` | 0 |
 
+## Notes
+- **Bash-complete Legacy:** I dislike many of its features and quirks like `COMP_WORDBREAKS`, `compgen -f`, `compgen -d` among others. I intentionally ignored them and came up with my own ideas, therefore do not expect `bash-complete-menu` to be fully compatible or behave in the same way `bash-complete` does.
+- **POSIX:** I'm not a big fan of it, I do a lot of unconventional stuff, for example separate commands based on spaces and command's delimiters instead of an arbitrary set of chars.
 ## Running Tests
 
 Tests are written using [`fwktest_bash`](https://github.com/Madophs/fwktest_bash) (included as a git submodule).
