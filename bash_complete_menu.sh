@@ -656,7 +656,7 @@ function __bcm__render_completions() {
 }
 
 function bash_complete_menu() {
-    [[ -z "${READLINE_LINE}" ]] && return
+    [[ -v READLINE_LINE ]] || return
 
     local -r __BCM__NO_CURSOR=$'\e[?25l' __BCM__SHOW_CURSOR=$'\e[?25h' __BCM__CLEAR_SCREEN_TO_BOTTOM=$'\e[0J'
     local -r __BCM__SAVE_CURSOR=$'\e7'   __BCM__RESTORE_CURSOR=$'\e8'  __BCM__DELETE_CHAR_AHEAD=$'\e[1P'
