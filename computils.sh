@@ -124,11 +124,10 @@ function compgen() {
                 if (( BASH_VERSINFO[0] >= 5 && BASH_VERSINFO[1] >= 3 ))
                 then
                     builtin compgen -V tmp_arr "${compgen_args[@]}" \
-                        -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
-                        -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
+                        -X "${assoc_args[-X]}" -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
                 else
                     mapfile -t tmp_arr < <(builtin compgen \
-                        -V tmp_arr "${compgen_args[@]}" -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
+                        -V tmp_arr "${compgen_args[@]}" -X "${assoc_args[-X]}" \
                         -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}" )
                 fi
                 indirect_ref+=("${tmp_arr[@]}")
@@ -141,7 +140,7 @@ function compgen() {
 
             if (( ${#compgen_args[@]} ))
             then
-                builtin compgen "${compgen_args[@]}" -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
+                builtin compgen "${compgen_args[@]}" -X "${assoc_args[-X]}" \
                     -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
             fi
         fi
@@ -152,13 +151,11 @@ function compgen() {
             if (( BASH_VERSINFO[0] >= 5 && BASH_VERSINFO[1] >= 3 ))
             then
                 builtin compgen -V "${assoc_args[-V]}" "${compgen_args[@]}" \
-                    -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
-                    -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
+                    -X "${assoc_args[-X]}" -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
             else
                 local -n indirect_ref=${assoc_args[-V]}
                 mapfile -t indirect_ref < <(builtin compgen "${compgen_args[@]}" \
-                    -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
-                    -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}")
+                    -X "${assoc_args[-X]}" -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}")
             fi
         else
             builtin compgen "${compgen_original_args[@]}"
