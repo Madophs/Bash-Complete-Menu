@@ -6,7 +6,7 @@
 # These functions are not intended to replace compgen entirely
 # but complement fallbacks and trivial cases
 
-compopt() {
+function compopt() {
     if (( ! __bcm__in_bash_complete_menu ))
     then
         builtin compopt "${@}"
@@ -32,6 +32,135 @@ compopt() {
     done
 }
 
+function compgen() {
+    if (( ! __bcm__in_bash_complete_menu ))
+    then
+        builtin compgen "${@}"
+        return
+    fi
+
+    local -a compgen_original_args=("${@}")
+    local -a compgen_args=() compgen_compopts=() __bcm__args=()
+    local -i has_file_option=0 has_directory_option=0
+    local compgen_arg=""
+
+    local -i is_nocasematch_enabled=0
+    local -A assoc_args=()
+    shopt -q nocasematch
+    (( is_nocasematch_enabled = ! $? )) && shopt -u nocasematch
+    while (( $# ))
+    do
+        case "${1}" in
+            -[abcegjksuv])  compgen_args+=("${1}") ;;
+            -r)             __bcm__args+=("${1}")  ;;
+            -U)             __bcm__args+=("${1}")  ;;
+            -d)             has_directory_option=1 ;;
+            -f)             has_file_option=1 ;;
+            -A)
+                case "${2}" in
+                    "directory") has_directory_option=1 ;;
+                    "file")      has_file_option=1 ;;
+                    *)
+                        compgen_args+=("${1}" "${2}")
+                        assoc_args["${1}"]="${2}"
+                esac
+                ;;
+            -[GPSVX])   assoc_args["${1}"]="${2}"        ; shift ;;
+            -o)         compgen_compopts+=("${1}" "${2}"); shift ;;
+            -[WF])
+                compgen_args+=("${1}" "${2}")
+                assoc_args["${1}"]="${2}"
+                shift
+                ;;
+            *)
+                compgen_arg="${1}"
+                if [[ "${compgen_arg}" == "''" || "${compgen_arg}" == "--" ]]
+                then
+                    compgen_arg=""
+                fi
+            ;;
+        esac
+        shift
+    done
+    (( is_nocasematch_enabled )) && shopt -s nocasematch
+
+    if (( has_directory_option || has_file_option ))
+    then
+        local -i has_variable_param=1
+        local -a provisional_arr=()
+        [[ -v assoc_args[-V] ]] || { assoc_args[-V]="provisional_arr"; (( has_variable_param = 0 )) }
+        __bcm__args+=(-V "${assoc_args[-V]}")
+        __bcm__args+=(-X "${assoc_args[-X]}")
+        if (( has_file_option ))
+        then
+            __bcm__files "${__bcm__args[@]}" "${compgen_arg}"
+        else
+            __bcm__dirs "${__bcm__args[@]}" "${compgen_arg}"
+        fi
+
+        if [[ ( -v assoc_args[-P] || -v assoc_args[-S] ) && "${assoc_args[-S]}" != '/' ]]
+        then
+            local -n indirect_ref=${assoc_args[-V]}
+            local -i i=0
+            for (( ; i<${#indirect_ref[@]}; ++i ))
+            do
+                indirect_ref[i]="${assoc_args[-P]}${indirect_ref[i]}${assoc_args[-S]}"
+            done
+        fi
+
+        (( ${#compgen_compopts[@]} )) && compopt "${compgen_compopts[@]}"
+
+        if (( has_variable_param ))
+        then
+            if (( ${#compgen_args[@]} ))
+            then
+                local -n indirect_ref=${assoc_args[-V]}
+                local -a tmp_arr=()
+                if (( BASH_VERSINFO[0] >= 5 && BASH_VERSINFO[1] >= 3 ))
+                then
+                    builtin compgen -V tmp_arr "${compgen_args[@]}" \
+                        -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
+                        -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
+                else
+                    mapfile -t tmp_arr < <(builtin compgen \
+                        -V tmp_arr "${compgen_args[@]}" -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
+                        -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}" )
+                fi
+                indirect_ref+=("${tmp_arr[@]}")
+            fi
+        else
+            if (( ${#provisional_arr[@]} ))
+            then
+                printf "%s\n" "${provisional_arr[@]}"
+            fi
+
+            if (( ${#compgen_args[@]} ))
+            then
+                builtin compgen "${compgen_args[@]}" -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
+                    -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
+            fi
+        fi
+    else
+        (( ${#compgen_compopts[@]} )) && compopt "${compgen_compopts[@]}"
+        if (( has_variable_param ))
+        then
+            if (( BASH_VERSINFO[0] >= 5 && BASH_VERSINFO[1] >= 3 ))
+            then
+                builtin compgen -V "${assoc_args[-V]}" "${compgen_args[@]}" \
+                    -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
+                    -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}"
+            else
+                local -n indirect_ref=${assoc_args[-V]}
+                mapfile -t indirect_ref < <(builtin compgen "${compgen_args[@]}" \
+                    -X "${assoc_args[-X]}" -G "${assoc_args[-G]}" \
+                    -P "${assoc_args[-P]}" -S "${assoc_args[-S]}" -- "${compgen_arg}")
+            fi
+        else
+            builtin compgen "${compgen_original_args[@]}"
+        fi
+    fi
+}
+
 function __bcm__escape() {
     local -n escaped_ref=${1}
     local str=${2}
@@ -42,7 +171,7 @@ function __bcm__escape() {
         return
     fi
 
-    local -r var_type_regex='(\$\{[a-zA-Z0-9_]*\}|\$[a-zA-Z0-9_]*)'
+    local -r var_type_regex='(\$\{[a-zA-Z0-9_]+\}|\$[a-zA-Z0-9_]+)'
     if [[ "${str}" =~  ${var_type_regex} ]]
     then
         local -a matches=("${BASH_REMATCH[0]}")
@@ -69,6 +198,9 @@ function __bcm__escape() {
 }
 
 function __bcm__expand_path() {
+    local -
+    local IFS='/'
+    set -f
     local -n expanded_path_ref=${1}
     local path=${2}
     local -i is_expansion=0
@@ -78,6 +210,17 @@ function __bcm__expand_path() {
     elif [[ "${path}" == '~' ]] && (( is_expansion = 1 ))
     then
         path="${HOME}"
+    elif [[ "${path}" =~ ^~([a-zA-Z0-9._-]+)(/.*)?$ ]]
+    then
+        local user=${BASH_REMATCH[1]}
+        IFS=':'
+        local -a user_entries=($(getent passwd "${user}"))
+        local home_dir=${user_entries[5]}
+        if [[ -n "${home_dir}" && "${home_dir}" != '/' ]]
+        then
+            path="${home_dir}${BASH_REMATCH[2]}"
+            (( is_expansion = 1 ))
+        fi
     fi
 
     if [[ -z "${path}" || "${path}" != *"$"* ]]
@@ -86,9 +229,7 @@ function __bcm__expand_path() {
         return ${is_expansion}
     fi
 
-    local -
-    local IFS='/'
-    set -f
+    IFS='/'
     local -a tokens=(${path}) elements=()
     for element in "${tokens[@]}"
     do
@@ -111,57 +252,76 @@ function __bcm__expand_path() {
     return 0
 }
 
+#@option -V variable (mandatory)
+#@option -X filterout pattern
+#@option -R include executables (runnables)
+#@option -U disable double escaping, bash-complete escapes filenames ∴ double escaping needed when bash's internals call compgen
 function __bcm__files() {
-    local -n files_ref=${1}
-    local path=${2}
-    local is_filter_exec_enabled=${3:-0}
+    local -n out_ref
+    local -i is_include_exec_enabled=0 is_double_unescape_enabled=1
+    local filterpat="" arg=""
+
+    while (( $# ))
+    do
+        case "${1}" in
+            -V) out_ref=${2}; shift ;;
+            -X) filterpat=${2}; shift ;;
+            -R) is_include_exec_enabled=1 ;;
+            -U) is_double_unescape_enabled=0 ;;
+            *) arg=${1}
+        esac
+        shift
+    done
+
     local -i is_nullglob_enabled=0
     local -i is_dotglob_enabled=0
 
     shopt -q nullglob
-    (( is_nullglob_enabled = ! $? ))
+    (( is_nullglob_enabled = ! $? )) || shopt -s nullglob
     shopt -q dotglob
-    (( is_dotglob_enabled = ! $? ))
+    (( is_dotglob_enabled = ! $? ))  || shopt -s dotglob
 
-    (( is_nullglob_enabled )) || shopt -s nullglob
-    (( is_dotglob_enabled ))  || shopt -s dotglob
-
-    if [[ "${path}" == *\\* ]]
-    then
-        path=${path//\\\\/$'\x1f'}
-        path=${path//\\/}
-        path=${path//$'\x1f'/\\}
-    fi
+    # bash-complete internally pre-escape arguments
+    (( is_double_unescape_enabled )) &&
+    [[ "${arg}" == *\\* ]] && arg=${arg//\\\\/$'\x1f'} arg=${arg//\\/} arg=${arg//$'\x1f'/\\}
+    [[ "${arg}" == *\\* ]] && arg=${arg//\\\\/$'\x1f'} arg=${arg//\\/} arg=${arg//$'\x1f'/\\}
 
     local expanded_path=""
-    __bcm__expand_path expanded_path "${path}"
+    __bcm__expand_path expanded_path "${arg}"
     local -i is_expanded=$?
 
-    local dirs=("${expanded_path}"*/)
-    files_ref=("${expanded_path}"*)
+    if [[ -n "${filterpat}" ]]
+    then
+        local globignore_prev=${GLOBIGNORE}
+        GLOBIGNORE=${filterpat}
+    fi
 
-    #NOTE: I will reconsider utilizing this approach as is still slow on large directories
-    local -i dirs_len=${#dirs[@]} files_len=${#files_ref[@]}
+    local dirs=("${expanded_path}"*/)
+    out_ref=("${expanded_path}"*)
+
+    [[ -n "${filterpat}" ]] && GLOBIGNORE=${globignore_prev}
+
+    local -i dirs_len=${#dirs[@]} files_len=${#out_ref[@]}
     local -i i=0 j=0
     while (( i<files_len ))
     do
-        if (( j < dirs_len )) && [[ "${files_ref[i]}/" == "${dirs[j]}" ]]
+        if (( j < dirs_len )) && [[ "${out_ref[i]}/" == "${dirs[j]}" ]]
         then
-            files_ref[i]+="/"
+            out_ref[i]+="/"
             (( ++j ))
-        elif (( is_filter_exec_enabled )) && [[ ! -x "${files_ref[i]}" ]]
+        elif (( is_include_exec_enabled )) && [[ ! -x "${out_ref[i]}" ]]
         then
-            unset 'files_ref[i]'
+            unset 'out_ref[i]'
         fi
         (( ++i ))
     done
 
     if (( is_expanded ))
     then
-        files_ref=( "${files_ref[@]/"${expanded_path}"/"${path}"}" )
-    elif (( is_filter_exec_enabled ))
+        out_ref=( "${out_ref[@]/"${expanded_path}"/"${arg}"}" )
+    elif (( is_include_exec_enabled ))
     then
-        files_ref=( "${files_ref[@]}" )
+        out_ref=( "${out_ref[@]}" )
     fi
 
     (( is_nullglob_enabled )) || shopt -u nullglob
@@ -169,34 +329,45 @@ function __bcm__files() {
 }
 
 function __bcm__dirs() {
-    local -n dirs_ref=${1}
-    local path=${2}
-    local expanded_path=""
+    local -n out_ref
+    local filterpat="" arg=""
+    while (( $# ))
+    do
+        case "${1}" in
+            -V) out_ref=${2}; shift ;;
+            -X) filterpat=${2}; shift ;;
+            *) arg=${1}
+        esac
+        shift
+    done
+
     local -i is_nullglob_enabled=0
     local -i is_dotglob_enabled=0
 
     shopt -q nullglob
-    (( is_nullglob_enabled = ! $? ))
+    (( is_nullglob_enabled = ! $? )) || shopt -s nullglob
     shopt -q dotglob
-    (( is_dotglob_enabled = ! $? ))
+    (( is_dotglob_enabled = ! $? ))  || shopt -s dotglob
 
-    (( is_nullglob_enabled )) || shopt -s nullglob
-    (( is_dotglob_enabled ))  || shopt -s dotglob
+    [[ "${arg}" == *\\* ]] && arg=${arg//\\\\/$'\x1f'} arg=${arg//\\/} arg=${arg//$'\x1f'/\\}
 
-    if [[ "${path}" == *\\* ]]
-    then
-        path=${path//\\\\/$'\x1f'}
-        path=${path//\\/}
-        path=${path//$'\x1f'/\\}
-    fi
-
-    __bcm__expand_path expanded_path "${path}"
+    local expanded_path=""
+    __bcm__expand_path expanded_path "${arg}"
     local is_expanded=$?
 
-    dirs_ref=( "${expanded_path}"*/ )
+    if [[ -n "${filterpat}" ]]
+    then
+        local globignore_prev=${GLOBIGNORE}
+        GLOBIGNORE=${filterpat}
+    fi
+
+    out_ref=( "${expanded_path}"*/ )
+
+    [[ -n "${filterpat}" ]] && GLOBIGNORE=${globignore_prev}
+
     if (( is_expanded ))
     then
-        dirs_ref=( "${dirs_ref[@]/"${expanded_path}"/"${path}"}" )
+        out_ref=( "${out_ref[@]/"${expanded_path}"/"${arg}"}" )
     fi
 
     (( is_nullglob_enabled )) || shopt -u nullglob

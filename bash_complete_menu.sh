@@ -211,7 +211,9 @@ function __bcm__get_command_at_cursor() {
 
 function __bcm__get_completions() {
     [[ "${command_context}" == CTX_LITERAL_STR ]] && return
+    local -
     local -n COMPREPLY=complist
+    COMPREPLY=()
     local COMP_LINE=${command_at_cursor}
 
     ((
@@ -224,7 +226,7 @@ function __bcm__get_completions() {
     if [[ "${command_context}" == CTX_COMMAND ]]
     then
         COMP_POINT=${#COMP_LINE}
-        COMP_WORDS=(${COMP_LINE//\\ /$'\x1f'})
+        set -f; COMP_WORDS=(${COMP_LINE//\\ /$'\x1f'}); set +f
         # To complete commands like 'cd '
         if [[ ${COMP_LINE[*]: -1} == ' ' && ${COMP_LINE[*]: -2} != '\ ' ]]
         then
@@ -235,9 +237,9 @@ function __bcm__get_completions() {
 
         if (( ${#COMP_WORDS[@]} > 1)) && __bcm__comp_load compfunc "${COMP_WORDS[0]}";
         then
+            COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
             local cmd=${COMP_WORDS[0]} cur=${COMP_WORDS[COMP_CWORD]} prev=""
             (( COMP_CWORD > 1 )) && prev=${COMP_WORDS[COMP_CWORD-1]}
-            COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
 
             # Call the famous complete function
             ${compfunc} "${cmd}" "${cur}" "${prev}" 2> /dev/null
@@ -245,7 +247,7 @@ function __bcm__get_completions() {
             if (( comp_plusdirs ))
             then
                 local -a plusdirs_arr=()
-                __bcm__dirs plusdirs_arr "${COMP_WORDS[COMP_CWORD]}"
+                compgen -V plusdirs_arr -d "${COMP_WORDS[COMP_CWORD]}"
                 COMPREPLY+=("${plusdirs_arr[@]}")
                 (( comp_dirnames = 0 ))
             fi
@@ -254,28 +256,34 @@ function __bcm__get_completions() {
             then
                 if (( comp_bashdefault || comp_default ))
                 then
-                    __bcm__files COMPREPLY "${COMP_WORDS[COMP_CWORD]}"
+                    compgen -V COMPREPLY -f -U "${COMP_WORDS[COMP_CWORD]}"
                 else
-                    __bcm__dirs COMPREPLY "${COMP_WORDS[COMP_CWORD]}"
+                    compgen -V COMPREPLY -d "${COMP_WORDS[COMP_CWORD]}"
                 fi
                 (( comp_nosort = 1 ))
             fi
         elif [[ "${COMP_LINE}" == '' ]]
         then
-            __bcm__dirs COMPREPLY
+            compgen -V COMPREPLY -d
             (( comp_nosort = 1 ))
         elif (( ${#COMP_WORDS[@]} == 1 ))
         then
-            if [[ ${COMP_LINE} == */* ]]
+            # Useful to assign variables; var=/home/path/config.cfg
+            if [[ "${COMP_LINE}" == *=* && "${COMP_LINE}" =~ ^[a-zA-Z0-9_]+= ]]
             then
-                __bcm__files COMPREPLY "${COMP_LINE}" 1
+                set -f; COMP_WORDS=( ${COMP_WORDS[@]//=/ } ) COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f']/\\ }" ); set +f
+                compgen -V COMPREPLY -f -U "${COMP_WORDS[-1]}"
+                (( comp_nosort = 1 ))
+            elif [[ "${COMP_LINE}" == */* ]]
+            then
+                compgen -V COMPREPLY -f -R -U "${COMP_LINE}"
                 (( comp_nosort = 1 ))
             else
-                COMPREPLY=( "$(compgen -c -v "${COMP_LINE}")" )
+                compgen -V COMPREPLY -c -v "${COMP_LINE}"
             fi
         else
-            COMP_WORDS=( "${COMP_WORDS[@]//[$'\x1f'=]/ }" )
-            __bcm__files COMPREPLY "${COMP_WORDS[-1]}"
+            COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
+            compgen -V COMPREPLY -f -U "${COMP_WORDS[-1]}"
             (( comp_nosort = 1 ))
         fi
     else
@@ -284,24 +292,24 @@ function __bcm__get_completions() {
             CTX_REGULAR_STR)
                 if [[ "${COMP_LINE}" == "" ]]
                 then
-                    __bcm__dirs COMPREPLY ""
+                    compgen -V COMPREPLY -d "${COMP_LINE}"
                 elif [[ "${READLINE_LINE:command_parent_pos:1}" == '"' ]]
                 then
-                    __bcm__files COMPREPLY "${COMP_LINE}" 1
+                    compgen -V COMPREPLY -f -R -U "${COMP_LINE}"
                 else
-                    __bcm__files COMPREPLY "${COMP_LINE}"
+                    compgen -V COMPREPLY -f -U "${COMP_LINE}"
                 fi
                 (( comp_nosort = 1 ))
                 ;;
             CTX_VAR_TYPE*)
-                COMPREPLY=( "$(compgen -v "${COMP_LINE}")" )
+                compgen -V COMPREPLY -v "${COMP_LINE}"
                 (( comp_nospace = 1 ))
                 ;;
             CTX_ARITHMETIC)
-                COMPREPLY=( "$(compgen -v "${COMP_LINE}")" )
+                compgen -V COMPREPLY -v "${COMP_LINE}"
                 ;;
             CTX_CONDITION)
-                __bcm__files COMPREPLY "${COMP_LINE}"
+                compgen -V COMPREPLY -f -U "${COMP_LINE}"
                 (( comp_nosort = 1 ))
                 ;;
         esac
@@ -713,7 +721,6 @@ function bash_complete_menu() {
     local command_at_cursor="" command_context=""
     local -i command_at_cursor_start=0 command_parent_pos=0
     local -a complist=()
-    local IFS=$'\n'
     while (( ! is_job_done ))
     do
         if (( is_completion_update_needed ))
