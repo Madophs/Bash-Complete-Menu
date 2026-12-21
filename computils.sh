@@ -45,6 +45,7 @@ function compgen() {
     local compgen_arg=""
 
     local -i is_nocasematch_enabled=0
+    local -i has_variable_param=0
     local -A assoc_args=()
     shopt -q nocasematch
     (( is_nocasematch_enabled = ! $? )) && shopt -u nocasematch
@@ -65,11 +66,16 @@ function compgen() {
                         assoc_args["${1}"]="${2}"
                 esac
                 ;;
-            -[GPSVX])   assoc_args["${1}"]="${2}"        ; shift ;;
+            -[GPSX])    assoc_args["${1}"]="${2}"        ; shift ;;
             -o)         compgen_compopts+=("${1}" "${2}"); shift ;;
             -[WF])
                 compgen_args+=("${1}" "${2}")
                 assoc_args["${1}"]="${2}"
+                shift
+                ;;
+            -V)
+                assoc_args["${1}"]="${2}"
+                has_variable_param=1
                 shift
                 ;;
             *)
@@ -86,9 +92,8 @@ function compgen() {
 
     if (( has_directory_option || has_file_option ))
     then
-        local -i has_variable_param=1
         local -a provisional_arr=()
-        [[ -v assoc_args[-V] ]] || { assoc_args[-V]="provisional_arr"; (( has_variable_param = 0 )) }
+        (( has_variable_param )) || assoc_args[-V]="provisional_arr"
         __bcm__args+=(-V "${assoc_args[-V]}")
         __bcm__args+=(-X "${assoc_args[-X]}")
         if (( has_file_option ))
