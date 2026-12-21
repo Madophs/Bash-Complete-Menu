@@ -53,7 +53,7 @@ function compgen() {
     do
         case "${1}" in
             -[abcegjksuv])  compgen_args+=("${1}") ;;
-            -r)             __bcm__args+=("${1}")  ;;
+            -R)             __bcm__args+=("${1}")  ;;
             -U)             __bcm__args+=("${1}")  ;;
             -d)             has_directory_option=1 ;;
             -f)             has_file_option=1 ;;
