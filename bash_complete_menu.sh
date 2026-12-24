@@ -227,25 +227,6 @@ function __bcm__get_command_at_cursor() {
             command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
         fi
     fi
-
-    if [[ "${command_context}" == CTX_REGULAR_STR ]]
-    then
-        command_parent_pos=0
-        local -i j=stack_index
-        for (( --j; j>0; --j ))
-        do
-            case "${group_delim_stack[j]}" in
-                '$('|'`'|';'|'&'|'|'|'${ '|'${|'|'(')
-                    command_parent_pos=${cmd_offset[j]}
-                    break
-                    ;;
-            esac
-        done
-        (( inner_cmd = command_at_cursor_start - command_parent_pos ))
-        local command_parent=${expanded_readline:command_parent_pos:inner_cmd}
-        command_parent=${command_parent#"${command_parent%%[![:space:]]*}"}
-        command_parent_pos+=$(( inner_cmd - ${#command_parent} )) # hop leading spaces
-    fi
 }
 
 function __bcm__get_completions() {
@@ -331,9 +312,6 @@ function __bcm__get_completions() {
                 if [[ "${COMP_LINE}" == "" ]]
                 then
                     compgen -V COMPREPLY -d "${COMP_LINE}"
-                elif [[ "${READLINE_LINE:command_parent_pos:1}" == '"' ]]
-                then
-                    compgen -V COMPREPLY -f -R -U "${COMP_LINE}"
                 else
                     compgen -V COMPREPLY -f -U "${COMP_LINE}"
                 fi
@@ -757,7 +735,7 @@ function bash_complete_menu() {
 
     local -i is_completion_update_needed=1
     local command_at_cursor="" command_context="" expanded_command_at_cursor=""
-    local -i command_at_cursor_start=0 command_parent_pos=0
+    local -i command_at_cursor_start=0
     local -a complist=()
     while (( ! is_job_done ))
     do
