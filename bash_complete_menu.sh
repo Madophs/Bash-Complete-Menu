@@ -24,8 +24,8 @@ __bcm__setup_comp_loader
 
 # TODO: test cases agains '\''
 function __bcm__get_command_at_cursor() {
-    local -r cmdline=${1}
-    local -i cpos=${2:-${#cmdline}}
+    local -r readline=${1}
+    local -i cpos=${2:-${#readline}} cexppos=0
     local -a group_delim_stack=('&') cmd_offset=(0)
     local -i stack_index=0 i=0
     local open_delim close_delim
@@ -33,12 +33,18 @@ function __bcm__get_command_at_cursor() {
     local -A open_close_group_delim=(
         ['$(']=')' ['${']='}' ['(']=')' ['<(']=')' ['`']='`' ['[[']=']]'
         ['"']='"' ["'"]="'" ['$']=' ' ["$'"]="'" ['$((']='))' ['${ ']='}' ['${|']='}')
-    command_at_cursor=""
+
+    local expanded_readline
+    local -a alias_ranges=()
+    __bcm__expand_readline_aliases expanded_readline alias_ranges "${readline:0:cpos}"
+    cexppos=${#expanded_readline}
+    expanded_readline+=${readline:cpos}
+    command_at_cursor="" expanded_command_at_cursor=""
     command_context=CTX_COMMAND
-    for (( i=0; i<cpos; ++i ))
+    for (( i=0; i<cexppos; ++i ))
     do
-        c=${cmdline:i:1}
-        n=${cmdline:i+1:1}
+        c=${expanded_readline:i:1}
+        n=${expanded_readline:i+1:1}
         case "${c}" in
             '"'|")"|'}'|"'"|'`'|']')
                 open_delim=${group_delim_stack[stack_index]}
@@ -71,10 +77,10 @@ function __bcm__get_command_at_cursor() {
         then
             if [[ "${c}" == '\' ]]
             then
-                (( i+1 < cpos )) && (( ++i ))
+                (( i+1 < cexppos )) && (( ++i ))
             elif [[ "${c}" == "$" ]]
             then
-                l=${cmdline:i+2:1}
+                l=${expanded_readline:i+2:1}
                 if [[ "${n}" ==  "(" && "${l}" == "(" ]]
                 then
                     group_delim_stack[++stack_index]='$(('
@@ -182,12 +188,45 @@ function __bcm__get_command_at_cursor() {
         fi
     done
 
-    local -i inner_cmd=$(( i - cmd_offset[stack_index] ))
-    command_at_cursor=${cmdline:${cmd_offset[stack_index]}:inner_cmd}
-    command_at_cursor=${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}
-    (( command_at_cursor_start = cmd_offset[stack_index] + (inner_cmd - ${#command_at_cursor}) ))
-	local rest=${cmdline:i}
-	command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+    if (( ! ${#alias_ranges[@]} ))
+    then
+        local -i inner_cmd=$(( i - cmd_offset[stack_index] ))
+        command_at_cursor=${expanded_readline:${cmd_offset[stack_index]}:inner_cmd}
+        command_at_cursor=${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}
+        (( command_at_cursor_start = cmd_offset[stack_index] + (inner_cmd - ${#command_at_cursor}) ))
+        local rest=${expanded_readline:i}
+        command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+        expanded_command_at_cursor=${command_at_cursor}
+    else
+        local -i inner_cmd=$(( i - cmd_offset[stack_index] ))
+        expanded_command_at_cursor=${expanded_readline:${cmd_offset[stack_index]}:inner_cmd}
+        expanded_command_at_cursor=${expanded_command_at_cursor#"${expanded_command_at_cursor%%[![:space:]]*}"}
+        local -i expanded_command_at_cursor_start=$(( cmd_offset[stack_index] + (inner_cmd - ${#expanded_command_at_cursor}) ))
+        local rest=${expanded_readline:i}
+        expanded_command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+
+        local -i x=0
+        for (( ; x<${#alias_ranges[@]}; x += 4 ))
+        do
+            if (( alias_ranges[x]  <= expanded_command_at_cursor_start &&
+                  alias_ranges[x+1] > expanded_command_at_cursor_start ))
+            then
+                (( command_at_cursor_start = alias_ranges[x+2] ))
+                command_at_cursor=${readline:command_at_cursor_start:cpos - command_at_cursor_start}
+                rest=${readline:cpos - command_at_cursor_start}
+                command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+                break
+            fi
+        done
+
+        if [[ -z "${command_at_cursor}" ]]
+        then
+            (( command_at_cursor_start = expanded_command_at_cursor_start - (${#expanded_readline} - ${#readline}) ))
+            command_at_cursor=${readline:command_at_cursor_start:cpos - command_at_cursor_start}
+            rest=${readline:command_at_cursor_start+${#command_at_cursor}}
+            command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+        fi
+    fi
 
     if [[ "${command_context}" == CTX_REGULAR_STR ]]
     then
@@ -203,7 +242,7 @@ function __bcm__get_command_at_cursor() {
             esac
         done
         (( inner_cmd = command_at_cursor_start - command_parent_pos ))
-        local command_parent=${cmdline:command_parent_pos:inner_cmd}
+        local command_parent=${expanded_readline:command_parent_pos:inner_cmd}
         command_parent=${command_parent#"${command_parent%%[![:space:]]*}"}
         command_parent_pos+=$(( inner_cmd - ${#command_parent} )) # hop leading spaces
     fi
@@ -212,9 +251,8 @@ function __bcm__get_command_at_cursor() {
 function __bcm__get_completions() {
     [[ "${command_context}" == CTX_LITERAL_STR ]] && return
     local -
-    local -n COMPREPLY=complist
-    COMPREPLY=()
-    local COMP_LINE=${command_at_cursor}
+    local -n COMPREPLY=complist ; COMPREPLY=()
+    local COMP_LINE=${expanded_command_at_cursor}
 
     ((
         comp_bashdefault = 0, comp_default = 0, comp_dirnames = 0, comp_filenames = 0,
@@ -718,7 +756,7 @@ function bash_complete_menu() {
     local -i is_job_done=0
 
     local -i is_completion_update_needed=1
-    local command_at_cursor="" command_context=""
+    local command_at_cursor="" command_context="" expanded_command_at_cursor=""
     local -i command_at_cursor_start=0 command_parent_pos=0
     local -a complist=()
     while (( ! is_job_done ))

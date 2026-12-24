@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+[[ -v __BCM__MAX_EXPANSION_DEPTH ]] || declare -gri __BCM__MAX_EXPANSION_DEPTH=8
+
 # At the beginning I didn't plan to override compgen -d and -f options but
 # compopt doesn't have any effect outside bash-complete not to mention
 # all quote/escape issues. Finally append '/' at the end of directories (easy coloring)
@@ -255,7 +257,7 @@ function __bcm__expand_path() {
 }
 
 #@option -V variable (mandatory)
-#@option -X filterout pattern
+#@option -X filter out pattern
 #@option -R include executables (runnables)
 #@option -U disable double escaping, bash-complete escapes filenames ∴ double escaping needed when bash's internals call compgen
 function __bcm__files() {
@@ -377,20 +379,20 @@ function __bcm__dirs() {
 }
 
 function __bcm__find_prefix_pos() {
-    local -n prefix_pos_ref=${1}
+    local -n prefix_pos_iref=${1}
     local -nr comp_ref=${2}
     local -nr cmd_ref=${3}
     local -nr cmd_ctx_ref=${4}
 
     if [[ -z "${cmd_ref}" ]]
     then
-        (( prefix_pos_ref = 0 ))
+        (( prefix_pos_iref = 0 ))
         return
     fi
 
     if [[ "${cmd_ref: -1}" == ' ' && "${cmd_ref: -2:1}" != '\' && "${cmd_ctx_ref}" != CTX_REGULAR_STR ]]
     then
-        (( prefix_pos_ref = ${#cmd_ref} ))
+        (( prefix_pos_iref = ${#cmd_ref} ))
         return
     fi
 
@@ -408,7 +410,7 @@ function __bcm__find_prefix_pos() {
     local cword=${words[-1]}
     if [[ "${comp_ref}" == "${cword}"* ]]
     then
-        (( prefix_pos_ref = ${#cmd_ref} - ${#cword} ))
+        (( prefix_pos_iref = ${#cmd_ref} - ${#cword} ))
         return
     fi
 
@@ -430,7 +432,7 @@ function __bcm__find_prefix_pos() {
         fi
     done
 
-    (( prefix_pos_ref = ${#cmd_ref} - longest_prefix_len ))
+    (( prefix_pos_iref = ${#cmd_ref} - longest_prefix_len ))
 }
 
 function __bcm__apply_pending_compopts() {
@@ -471,6 +473,86 @@ function __bcm__apply_pending_compopts() {
     then
         (( ++insert_end_ref ))
     fi
+}
+
+#NOTE: I used Bash's alias.c:alias_expand function as reference.
+# I just added a single addition which is recursive alias expansion.
+# Although is not 100% accurate with Bash's actual lexer, my decision to leave it this way
+# is due to pragmatic reasons: combining lexer + alias expansion
+# would make the code much more complex and slower for diminishing returns.
+# Most users use rather simple and practical aliases unless they are some kind of POSIX creep.
+function __bcm__expand_readline_aliases() {
+    [[ -n "${1}" ]] && local -n __bcm__readline_ref=${1}
+    [[ -n "${2}" ]] && { local -n __bcm__alias_ranges_aref=${2} ; __bcm__alias_ranges_aref=(); }
+    local readline=${3}
+    local -i curr_depth=${4:-0}
+    if (( curr_depth >= __BCM__MAX_EXPANSION_DEPTH ))
+    then
+        __bcm__readline_ref="${readline}"
+        return
+    fi
+
+    local -i len=${#readline} displacement=0
+    local -i is_command=1 expand_next=0
+    local c n
+    local token="" alias_value=""
+    local -i i=0
+    for (( ; i < len; ++i ))
+    do
+        c=${readline:i:1}
+        case "${c}" in
+            [[:space:]]) continue ;;
+            \||\;|\&|\(|\)) (( is_command = 1 )) ; continue ;;
+        esac
+
+        if [[ "${c}" == '"' || "${c}" == "'" ]]
+        then
+            n=${readline:((++i)):1}
+            while (( i < len )) && [[ "${n}" != "${c}" ]]
+            do
+                [[ "${n}" == '\\' ]] && (( ++i ))
+                n=${readline:((++i)):1}
+            done
+            (( i == len )) && break
+            (( is_command = expand_next = 0 ))
+            continue
+        fi
+        token=${readline:i}
+        token=${token%%[[:space:]\|\;\&\(\)]*}
+
+        # Don't expand the very last token, there is where the cursor is supposed to be sitting
+        if (( curr_depth == 0 && (i + ${#token}) >= len ))
+        then
+            (( is_command = expand_next = 0 ))
+        fi
+
+        if (( is_command || expand_next )) && [[ -n "${token}" && -n "${BASH_ALIASES["${token}"]+set}" ]]
+        then
+            __bcm__expand_readline_aliases "" "" "${BASH_ALIASES["${token}"]}" $(( curr_depth + 1 ))
+            alias_value=${__bcm__readline_ref}
+            readline=${readline:0:i}${alias_value}${readline:i+${#token}}
+            if (( curr_depth == 0 ))
+            then
+                __bcm__alias_ranges_aref+=( ${i} $(( i + ${#alias_value} )) $(( i - displacement )) $(( i + ${#token} - displacement )) )
+                (( displacement += ${#alias_value} - ${#token} ))
+            fi
+            ((
+                i += ${#alias_value} - 1,
+                len = ${#readline}
+            ))
+        else
+            (( i += ${#token} - 1 ))
+            [[ "${token: -1}" == '\' ]] && (( ++i ))
+        fi
+
+        # We already passed the main command and thus next would be the arguments
+        (( is_command = expand_next = 0 ))
+        case "${alias_value: -1}" in
+            [[:space:]]|\||\;|\&|\(|\)) (( expand_next = 1 )) ;;
+        esac
+        alias_value=""
+    done
+    __bcm__readline_ref="${readline}"
 }
 
 # Not intended to be used outside __bcm__get_completions
