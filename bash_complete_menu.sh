@@ -269,8 +269,14 @@ function __bcm__get_completions() {
 
             [[ -v BCM_COMPGEN_BLACKLIST["${COMP_WORDS[0]}"] ]] && unset -f compgen
 
+            local -i is_nocasematch_enabled=0
+            shopt -q nocasematch
+            (( is_nocasematch_enabled = ! $? )) && shopt -u nocasematch
+
             # Call the famous complete function
             ${compfunc} "${cmd}" "${cur}" "${prev}"
+
+            (( is_nocasematch_enabled )) && shopt -s nocasematch
 
             [[ -v BCM_COMPGEN_BLACKLIST["${COMP_WORDS[0]}"] ]] && eval "${__BCM__COMPGEN}"
 
