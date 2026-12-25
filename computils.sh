@@ -533,6 +533,7 @@ function __bcm__expand_readline_aliases() {
             readline=${readline:0:i}${alias_value}${readline:i+${#token}}
             if (( curr_depth == 0 ))
             then
+                # tuple expand_start expand_end origin_start origin_end
                 __bcm__alias_ranges_aref+=( ${i} $(( i + ${#alias_value} )) $(( i - displacement )) $(( i + ${#token} - displacement )) )
                 (( displacement += ${#alias_value} - ${#token} ))
             fi

@@ -45,6 +45,25 @@ function test_complete_complex_alias() {
     pop_test_dir
 }
 
+function test_complete_shrunk_expanded_readline() {
+    local READLINE_LINE="" READLINE_EXPE=""
+    local -A BASH_ALIASES=()
+    BASH_ALIASES+=([averylonggitalias]='git ')
+
+    READLINE_LINE='averylonggitalias '
+    READLINE_EXPE='averylonggitalias status '
+    assert_bash_completions 'averylonggitalias ' 'status ' "${READLINE_EXPE}"
+
+    READLINE_LINE='averylonggitalias status --'
+    READLINE_EXPE='averylonggitalias status --branch '
+    assert_bash_completions 'averylonggitalias status --' '--branch ' "${READLINE_EXPE}"
+    #                        1         2         3
+    #              0123456789_123456789_123456789_
+    READLINE_LINE='echo foo | averylonggitalias --he --short'
+    READLINE_EXPE='echo foo | averylonggitalias --help --short'
+    assert_bash_completions 'averylonggitalias --he' '--help ' "${READLINE_EXPE}" 33
+}
+
 function test_recursive_alias_complete() {
     local READLINE_LINE="" READLINE_EXPE=""
     local -A BASH_ALIASES=()

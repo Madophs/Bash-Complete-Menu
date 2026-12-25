@@ -188,44 +188,40 @@ function __bcm__get_command_at_cursor() {
         fi
     done
 
+    local -i inner_cmd=$(( i - cmd_offset[stack_index] ))
+    expanded_command_at_cursor=${expanded_readline:${cmd_offset[stack_index]}:inner_cmd}
+    expanded_command_at_cursor=${expanded_command_at_cursor#"${expanded_command_at_cursor%%[![:space:]]*}"}
+    local -i expanded_command_at_cursor_start=$(( cmd_offset[stack_index] + (inner_cmd - ${#expanded_command_at_cursor}) ))
+    local rest=${expanded_readline:i}
+    expanded_command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+
     if (( ! ${#alias_ranges[@]} ))
     then
-        local -i inner_cmd=$(( i - cmd_offset[stack_index] ))
-        command_at_cursor=${expanded_readline:${cmd_offset[stack_index]}:inner_cmd}
-        command_at_cursor=${command_at_cursor#"${command_at_cursor%%[![:space:]]*}"}
-        (( command_at_cursor_start = cmd_offset[stack_index] + (inner_cmd - ${#command_at_cursor}) ))
-        local rest=${expanded_readline:i}
-        command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
-        expanded_command_at_cursor=${command_at_cursor}
-    else
-        local -i inner_cmd=$(( i - cmd_offset[stack_index] ))
-        expanded_command_at_cursor=${expanded_readline:${cmd_offset[stack_index]}:inner_cmd}
-        expanded_command_at_cursor=${expanded_command_at_cursor#"${expanded_command_at_cursor%%[![:space:]]*}"}
-        local -i expanded_command_at_cursor_start=$(( cmd_offset[stack_index] + (inner_cmd - ${#expanded_command_at_cursor}) ))
-        local rest=${expanded_readline:i}
-        expanded_command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+        command_at_cursor=${expanded_command_at_cursor}
+        command_at_cursor_start=${expanded_command_at_cursor_start}
+        return
+    fi
 
-        local -i x=0
-        for (( ; x<${#alias_ranges[@]}; x += 4 ))
-        do
-            if (( alias_ranges[x]  <= expanded_command_at_cursor_start &&
-                  alias_ranges[x+1] > expanded_command_at_cursor_start ))
-            then
-                (( command_at_cursor_start = alias_ranges[x+2] ))
-                command_at_cursor=${readline:command_at_cursor_start:cpos - command_at_cursor_start}
-                rest=${readline:cpos - command_at_cursor_start}
-                command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
-                break
-            fi
-        done
-
-        if [[ -z "${command_at_cursor}" ]]
+    local -i x=0
+    for (( ; x<${#alias_ranges[@]}; x += 4 ))
+    do
+        if (( alias_ranges[x]  <= expanded_command_at_cursor_start &&
+                alias_ranges[x+1] > expanded_command_at_cursor_start ))
         then
-            (( command_at_cursor_start = expanded_command_at_cursor_start - (${#expanded_readline} - ${#readline}) ))
-            command_at_cursor=${readline:command_at_cursor_start:cpos - command_at_cursor_start}
+            (( command_at_cursor_start = alias_ranges[x+2] ))
+            command_at_cursor=${readline:command_at_cursor_start:cpos-command_at_cursor_start}
             rest=${readline:command_at_cursor_start+${#command_at_cursor}}
             command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
+            break
         fi
+    done
+
+    if [[ -z "${command_at_cursor}" ]]
+    then
+        (( command_at_cursor_start = expanded_command_at_cursor_start - (${#expanded_readline} - ${#readline}) ))
+        command_at_cursor=${readline:command_at_cursor_start:cpos-command_at_cursor_start}
+        rest=${readline:command_at_cursor_start+${#command_at_cursor}}
+        command_at_cursor+=${rest%%[ ()$/{\"\`\}]*}
     fi
 }
 
