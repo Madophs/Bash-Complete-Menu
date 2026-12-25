@@ -253,6 +253,13 @@ function __bcm__get_completions() {
     then
         COMP_POINT=${#COMP_LINE}
         set -f; COMP_WORDS=(${COMP_LINE//\\ /$'\x1f'}); set +f
+
+        if [[ "${COMP_WORDS[0]}" == 'sudo' ]]
+        then
+            unset 'COMP_WORDS[0]'
+            COMP_WORDS=("${COMP_WORDS[@]}")
+        fi
+
         # To complete commands like 'cd '
         if [[ ${COMP_LINE[*]: -1} == ' ' && ${COMP_LINE[*]: -2} != '\ ' ]]
         then
