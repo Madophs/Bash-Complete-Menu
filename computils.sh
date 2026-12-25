@@ -398,6 +398,11 @@ function __bcm__find_prefix_pos() {
 
     local -
     set -f
+
+    local -i is_nocasematch_enabled=0
+    shopt -q nocasematch
+    (( is_nocasematch_enabled = ! $? )) || shopt -s nocasematch
+
     local IFS=$' \t\n'
     local -a words=()
     if [[ "${cmd_ctx_ref}" == CTX_REGULAR_STR ]]
@@ -411,6 +416,7 @@ function __bcm__find_prefix_pos() {
     if [[ "${comp_ref}" == "${cword}"* ]]
     then
         (( prefix_pos_iref = ${#cmd_ref} - ${#cword} ))
+        (( is_nocasematch_enabled )) || shopt -u nocasematch
         return
     fi
 
@@ -433,6 +439,7 @@ function __bcm__find_prefix_pos() {
     done
 
     (( prefix_pos_iref = ${#cmd_ref} - longest_prefix_len ))
+    (( is_nocasematch_enabled )) || shopt -u nocasematch
 }
 
 function __bcm__apply_pending_compopts() {
