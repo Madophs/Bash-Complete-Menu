@@ -9,15 +9,26 @@ declare -gi BCM_OUTPUT_BUFFERING
 declare -gi BCM_AUTOSELECT_SINGLE_COMPLETION
 declare -gi BCM_RESTORE_READLINE_ON_ESC
 
+if ! declare -p BCM_COMPGEN_BLACKLIST &> /dev/null;
+then
+    declare -gA BCM_COMPGEN_BLACKLIST=(
+        [pacman]=1
+    )
+fi
+
 declare -gi __BCM__COMP_FUNC_LOADER_TYPE=0
 declare -gi __BCM__COMPLETION_AVAIL=0
 
 declare -gA __BCM__COMPSPECS_HASH=()
+declare -g __BCM__COMPGEN
 
 __BCM__ROOT=${BASH_SOURCE[0]%/*}
 [[ "${__BCM__ROOT}" == "${BASH_SOURCE[0]}" ]] && __BCM__ROOT=${PWD}
 source "${__BCM__ROOT}/colors.sh"
 source "${__BCM__ROOT}/computils.sh"
+
+# Save custom compgen to restore later on blacklisted commands
+__BCM__COMPGEN=$(declare -f compgen)
 
 # try to load either _completion_loader or _comp_load
 __bcm__setup_comp_loader
@@ -256,8 +267,12 @@ function __bcm__get_completions() {
             local cmd=${COMP_WORDS[0]} cur=${COMP_WORDS[COMP_CWORD]} prev=""
             (( COMP_CWORD > 1 )) && prev=${COMP_WORDS[COMP_CWORD-1]}
 
+            [[ -v BCM_COMPGEN_BLACKLIST["${COMP_WORDS[0]}"] ]] && unset -f compgen
+
             # Call the famous complete function
-            ${compfunc} "${cmd}" "${cur}" "${prev}" 2> /dev/null
+            ${compfunc} "${cmd}" "${cur}" "${prev}"
+
+            [[ -v BCM_COMPGEN_BLACKLIST["${COMP_WORDS[0]}"] ]] && eval "${__BCM__COMPGEN}"
 
             if (( comp_plusdirs ))
             then
