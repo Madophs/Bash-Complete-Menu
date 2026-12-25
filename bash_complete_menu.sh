@@ -567,17 +567,16 @@ function __bcm__render_completions() {
         ))
     fi
 
-    local file_ext="" expanded_path="" file="" dir_prefix="" dir_prefix_prev=""
-    local -i is_dir_prefix=0 is_dir=0
+    local file_ext="" expanded_path="" file="" dir_prefix="" dir_prefix_prev="" fullpath=""
+    local -i is_link=0 is_broken_link=0 is_exec=0
     local -r dir_format=${__BCM__COLORS_MAP['/']}"%s"$'\e[0m'
+    local -r link_format=${__BCM__COLORS_MAP['@']}"%s"$'@\e[0m'
+    local -r broken_link_format=${__BCM__COLORS_MAP['!']}"%s"!$'\e[0m'
+    local -r exec_format=${__BCM__COLORS_MAP['*']}"%s"$'*\e[0m'
     for (( ; ci<cend; ++ci ))
     do
-        #TODO: improve directory coloring currently is a performance killer on large directories
-        #NOTE: even if -o filenames or -o plusdirs is not set we will try to colorize any valid directory
-        if [[ "${complist[ci]: -1}" == '/' ]]
+        if [[ "${complist[ci]: -1}" != '/' ]]
         then
-            (( is_dir = 1 ))
-        else
             if [[ "${complist[ci]}" == */* ]]
             then
                 dir_prefix=${complist[ci]%/*}
@@ -586,27 +585,49 @@ function __bcm__render_completions() {
                 then
                     dir_prefix_prev=${dir_prefix}
                     __bcm__expand_path expanded_path "${dir_prefix}"
-                    [[ -d "${expanded_path}" ]] && is_dir_prefix=1 || is_dir_prefix=0
                 fi
-                (( is_dir_prefix )) && [[ -d "${expanded_path}/${file}" ]] && (( is_dir = 1 ))
+                fullpath="${expanded_path}/${file}"
             else
-                [[ -d "${complist[ci]}" ]] && (( is_dir = 1 ))
+                fullpath=${complist[ci]}
             fi
-            (( is_dir && comp_filenames )) && complist[ci]+='/'
+
+            if [[ -L "${fullpath}" ]]
+            then
+                if [[ -e "${fullpath}" ]]
+                then
+                    (( is_link = 1 ))
+                else
+                    (( is_broken_link = 1 ))
+                fi
+            elif [[ -x "${fullpath}" ]]
+            then
+                (( is_exec = 1 ))
+            fi
         fi
 
-        if (( is_dir ))
+        if [[ "${complist[ci]: -1}" == '/' ]]
         then
-            cl[${ci}]=${dir_format}
-            (( is_dir = 0 ))
+            cl["${ci}"]=${dir_format}
+        elif (( is_link ))
+        then
+            cl["${ci}"]=${link_format}
+            (( is_link = 0 ))
+        elif (( is_broken_link ))
+        then
+            cl["${ci}"]=${broken_link_format}
+            (( is_broken_link = 0 ))
+        elif (( is_exec ))
+        then
+            cl["${ci}"]=${exec_format}
+            (( is_exec = 0 ))
         else
             file_ext=${complist[ci]##*[./]}
             file_ext=${file_ext% }
             if [[ -n "${file_ext}" ]]
             then
-                cl[${ci}]=${__BCM__COLORS_MAP[${file_ext}]}"%s"$'\e[0m'
+                cl["${ci}"]=${__BCM__COLORS_MAP[${file_ext}]}"%s"$'\e[0m'
             else
-                cl[${ci}]="%s"$'\e[0m'
+                cl["${ci}"]="%s"$'\e[0m'
             fi
         fi
     done

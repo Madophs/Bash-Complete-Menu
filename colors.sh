@@ -7,7 +7,12 @@ declare -gA __BCM__COLORS_MAP=(
     # --- Directories ---
     ['/']=$'\e[1;38;5;39m'          # Bright Sky Blue (Bold)
 
+    # --- Symbolic Links
+    ['@']=$'\e[1;38;5;51m'          # Bright Cyan (Bold) - Valid Symlink
+    ['!']=$'\e[1;38;5;196m'         # Bright Red (Bold) - Broken / Orphan Symlink
+
     # --- Executables & Binaries ---
+    ['*']=$'\e[1;38;5;82m'          # Neon Green (Bold) - Generic Executable
     ['out']=$'\e[1;38;5;82m'        # Neon Green (Bold) - a.out
     ['bin']=$'\e[1;38;5;82m'        # Neon Green (Bold)
     ['run']=$'\e[1;38;5;82m'        # Neon Green (Bold)
