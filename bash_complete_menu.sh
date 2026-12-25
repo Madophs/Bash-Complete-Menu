@@ -319,10 +319,10 @@ function __bcm__get_completions() {
                 (( comp_nosort = 1 ))
             elif [[ "${COMP_LINE}" == */* ]]
             then
-                compgen -V COMPREPLY -f -R -U "${COMP_LINE}"
+                compgen -V COMPREPLY -f -R -U "${COMP_WORDS[*]}"
                 (( comp_nosort = 1 ))
             else
-                compgen -V COMPREPLY -c -v "${COMP_LINE}"
+                compgen -V COMPREPLY -c -v "${COMP_WORDS[*]}"
             fi
         else
             COMP_WORDS=( "${COMP_WORDS[@]//$'\x1f'/\\ }" )
