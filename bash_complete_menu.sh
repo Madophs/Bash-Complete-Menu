@@ -217,7 +217,7 @@ function __bcm__get_command_at_cursor() {
     for (( ; x<${#alias_ranges[@]}; x += 4 ))
     do
         if (( alias_ranges[x]  <= expanded_command_at_cursor_start &&
-                alias_ranges[x+1] > expanded_command_at_cursor_start ))
+              alias_ranges[x+1] > expanded_command_at_cursor_start ))
         then
             (( command_at_cursor_start = alias_ranges[x+2] ))
             command_at_cursor=${readline:command_at_cursor_start:cpos-command_at_cursor_start}
@@ -571,7 +571,7 @@ function __bcm__render_completions() {
     local -i is_link=0 is_broken_link=0 is_exec=0
     local -r dir_format=${__BCM__COLORS_MAP['/']}"%s"$'\e[0m'
     local -r link_format=${__BCM__COLORS_MAP['@']}"%s"$'@\e[0m'
-    local -r broken_link_format=${__BCM__COLORS_MAP['!']}"%s"!$'\e[0m'
+    local -r broken_link_format=${__BCM__COLORS_MAP['!']}"%s"$'!\e[0m'
     local -r exec_format=${__BCM__COLORS_MAP['*']}"%s"$'*\e[0m'
     for (( ; ci<cend; ++ci ))
     do
